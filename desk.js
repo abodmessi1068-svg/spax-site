@@ -49,6 +49,13 @@ function drawMap(l, lv) {
     });
   }
   o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="0" y="${y(l.spot) - 10}" width="${ax - 2}" height="20" rx="4" fill="#fff"/><text x="${(ax - 2) / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
+  const LV = window.SPAX_LIVE;
+  if (LV && LV.px) {   // خط السعر الحي (SPX500) فوق خط اللقطة
+    const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LV.px))), ys = y(l.spot);
+    let by = yv; if (Math.abs(by - ys) < 22) by = ys + (yv <= ys ? -22 : 22);
+    const arrow = LV.px > hi ? '▲ ' : LV.px < lo ? '▼ ' : '';
+    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2"/><rect x="0" y="${by - 10}" width="${ax - 2}" height="20" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(arrow + num(LV.px))}</text><text x="${ax + 6}" y="${yv - 5}" font-size="10" font-weight="700" fill="${cl}">السعر الحي</text>`;
+  }
   o += `<rect id="dkHov" x="${ax}" y="0" width="${W - ax}" height="${H}" fill="transparent"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="خريطة السيولة والمستويات حول السعر">${o}</svg>`;
   const tip = document.createElement('div'); tip.className = 'dk-tip'; tip.hidden = true; box.appendChild(tip);
@@ -84,8 +91,10 @@ function render() {
   $('#dkDec').textContent = word; $('#dkDec').style.color = col;
   $('#dkScore').textContent = `${b.res} · ${b.sc > 0 ? '+' : ''}${b.sc} من ${b.n} علامات`;
   $('#dkKnob').style.left = (b.n ? 50 - b.sc / b.n * 50 : 50) + '%';
+  if (!window.SPAX_LIVE) {
   $('#dkPrice').textContent = num(px, 2);
   $('#dkChg').innerHTML = T ? `<span style="color:${chg >= 0 ? C.g : C.r}">${chg >= 0 ? '+' : ''}${esc(num(chg, 2))} (${esc(num(chg / T.prev * 100, 2))}%)</span> عن إغلاق أمس` : '';
+  } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
   $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)`;
@@ -202,5 +211,6 @@ $('#aiCopy').addEventListener('click', async () => {
 });
 if (window.claude?.use) window.claude.use('sample').then((s) => { SAMPLE = s; $('#aiCard').hidden = !s; }).catch(() => {});
 window.addEventListener('spaxdata', () => { A = window.SPAX; if (A && A.D) render(); });
+window.addEventListener('spaxlive', () => { if (A && A.D && !$('#deskView').hidden) render(); });
 if (window.SPAX && window.SPAX.D) { A = window.SPAX; render(); }
 }
