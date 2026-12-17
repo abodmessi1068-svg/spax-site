@@ -47,6 +47,7 @@ function drawMap(l, lv) {
     vis.forEach((x) => {
       const c = kindColor(x.kind), ly = x.ly ?? x.yy, txt = `${x.name} ${num(x.p, x.p % 1 ? 1 : 0)}`, w = txt.length * 6.4 + 16;
       o += `<line x1="${ax}" x2="${W}" y1="${x.yy}" y2="${x.yy}" stroke="${c}" stroke-opacity=".75" stroke-dasharray="${x.kind === 'day' ? '2 4' : '6 4'}"/>`;
+      if (Math.abs(ly - x.yy) > 2) o += `<path d="M${ax + 6 + w} ${ly} L${ax + w + 22} ${ly} L${ax + w + 40} ${x.yy}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity=".9"/><circle cx="${ax + w + 40}" cy="${x.yy}" r="2.5" fill="${c}"/>`;
       o += `<rect x="${ax + 6}" y="${ly - 9}" width="${w}" height="18" rx="9" fill="#0a0e16" stroke="${c}" stroke-opacity=".8"/><text x="${ax + 6 + w / 2}" y="${ly + 4}" text-anchor="middle" font-size="11" fill="${c}" direction="rtl">${esc(txt)}</text>`;
     });
   }
