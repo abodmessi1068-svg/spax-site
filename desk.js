@@ -4,7 +4,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':
 const num = (v, d = 0) => (v == null || v === '' || isNaN(+v)) ? '—' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
 const K = (v) => { const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v)); };
 const C = {r: '#ff3b5c', g: '#1fd18b', y: '#f5c542', o: '#ff8a3d', b: '#3d8bff', p: '#b57bff', m: '#8f9bb0', w: '#e9eef5'};
-const St = {i: 0, range: 0.02, mode: 'vol'};
+const St = {i: 0, range: 0.005, mode: 'vol'};
 let A = null;
 
 /* ---------- المستويات المهمة ---------- */
