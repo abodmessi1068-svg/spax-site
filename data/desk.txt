@@ -1,0 +1,917 @@
+//@version=6
+// ═══════════════════════════════════════════════════════════════
+//  SPX Desk — v2.6  (جاما حية + الجدران بالنجوم + بطاقة صفقة + حيتان SPY + إرسال القراءة لموقع سباكس)
+//  ▸ لوحة مرتبة بأقسام: القرار · الفريمات · المؤشرات · الأدلة · السيناريوهات
+//  ▸ خريطة السيولة يمين الشارت + منطقة القيمة مظللة خلف الشموع
+//  ▸ مستويات الجلسة بأسمائها، والقريبة من بعض تندمج في عنوان واحد
+//  ▸ سهم على الشارت لما يتفعّل سيناريو صعود أو هبوط (إغلاق M5)
+//  ⚠️ قراءة فنية للتعلّم · مو توصية
+// ═══════════════════════════════════════════════════════════════
+indicator("SPX Desk", overlay = true, max_boxes_count = 150, max_labels_count = 150, max_lines_count = 60)
+
+NY = "America/New_York"
+
+// ── الإعدادات ────────────────────────────────────────────
+grpL = "المستويات"
+showLv   = input.bool(true, "ارسم مستويات الجلسة", group = grpL)
+showPrev = input.bool(true, "مستويات أمس (إغلاق/قمة/قاع)", group = grpL)
+maxLv    = input.int(14, "أكثر عدد مستويات (الجدران أول، بعدها الأقرب)", minval = 4, maxval = 20, group = grpL)
+mergeP   = input.float(2.5, "دمج المستويات اللي بينها أقل من (نقاط)", minval = 0, step = 0.5, group = grpL)
+emK      = input.float(0.5, "النطاق المتوقع = افتتاح اليوم ± كم ضعف ATR اليومي", minval = 0.2, maxval = 1.5, step = 0.05, group = grpL)
+grpV = "خريطة السيولة"
+showVP   = input.bool(true, "ارسم خريطة السيولة", group = grpV)
+showVA   = input.bool(true, "ظلّل منطقة القيمة (70% من الحجم)", group = grpV)
+bins     = input.int(24, "عدد المستويات", minval = 10, maxval = 50, group = grpV)
+vpW      = input.int(24, "العرض (شموع)", minval = 10, maxval = 60, group = grpV)
+grpS = "الإشارات والفلاتر"
+showSig  = input.bool(true, "سهم لما يتفعّل سيناريو (إغلاق M5)", group = grpS)
+minAlign = input.int(4, "أقل عدد فريمات متوافقة من 5 (15د/30د/1س/4س/يومي)", minval = 2, maxval = 5, group = grpS)
+adxMin   = input.float(18, "أقل ADX (يتجنب التذبذب)", minval = 0, maxval = 50, group = grpS)
+skipOpen = input.int(15, "تجاهل أول كم دقيقة بعد الافتتاح", minval = 0, maxval = 60, group = grpS)
+lastEntry = input.session("1530-1600", "ما فيه دخول في هذا الوقت (نيويورك)", group = grpS)
+stopATR  = input.float(1.0, "الوقف = المستوى ± كم ضعف ATR (5د)", minval = 0.3, maxval = 3, step = 0.1, group = grpS)
+minRR    = input.float(1.0, "أقل نسبة ربح/مخاطرة للهدف الأول", minval = 0.3, maxval = 3, step = 0.1, group = grpS)
+grpG = "الجاما (من البوت)"
+gLine    = input.text_area("", "الصق سطر المؤشر من البوت (نفس سطر SPX Walls Pro)", group = grpG)
+showGx   = input.bool(true, "ارسم جدار الكول/البوت والمغناطيس والانقلاب", group = grpG)
+grpW = "الحيتان (حجم SPY)"
+showWh   = input.bool(true, "حلل حيتان SPY", group = grpW)
+spySym   = input.symbol("AMEX:SPY", "رمز الحجم", group = grpW)
+wMult    = input.float(3.0, "الحوت = حجم الدقيقة × المعدل", minval = 1.5, step = 0.5, group = grpW)
+wAvgLen  = input.int(60, "طول المعدل (دقائق)", minval = 10, group = grpW)
+flowWin  = input.int(30, "نافذة السيطرة (دقائق)", minval = 5, maxval = 390, group = grpW)
+minDom   = input.int(60, "أقل سيطرة % لإعداد الحيتان", minval = 50, maxval = 90, group = grpW)
+showWDot = input.bool(true, "نقاط الحيتان على الشموع", group = grpW)
+staleLim = input.int(90, "إنذار بيانات الجاما القديمة بعد (دقيقة)", minval = 15, maxval = 600, step = 15, group = grpW)
+grpT = "اللوحة"
+tPosIn   = input.string("أعلى يمين", "المكان", options = ["أعلى يمين", "أعلى يسار", "أسفل يمين", "أسفل يسار"], group = grpT)
+tSzIn    = input.string("عادي", "حجم الخط", options = ["صغير جداً", "صغير", "عادي"], group = grpT)
+compact  = input.bool(false, "لوحة مختصرة (للجوال)", group = grpT)
+tPos = switch tPosIn
+    "أعلى يسار" => position.top_left
+    "أسفل يمين" => position.bottom_right
+    "أسفل يسار" => position.bottom_left
+    => position.top_right
+tSz = switch tSzIn
+    "صغير جداً" => size.tiny
+    "عادي"      => size.normal
+    => size.small
+hSz = tSzIn == "عادي" ? size.large : size.normal
+sSz = tSzIn == "عادي" ? size.small : size.tiny
+frTop = input.int(15, "ارتفاع الإطار فوق (%)", minval = 8, maxval = 25, group = grpT)
+frBot = input.int(13, "ارتفاع الإطار تحت (%)", minval = 8, maxval = 25, group = grpT)
+frSide = input.int(15, "عرض الإطار يمين ويسار (%)", minval = 10, maxval = 25, group = grpT)
+
+cBg   = #0f141b
+cHead = #1a2230
+cLine = color.new(#8b949e, 82)
+cMute = #8b949e
+cUp   = #26a69a
+cDn   = #ef5350
+cMid  = #fdd835
+cTxt  = #e6edf3
+
+// ── قراءة سطر الجاما ─────────────────────────────────────
+var float gCall = na
+var float gPut  = na
+var float gMag  = na
+var float gFlip = na
+var float gMP   = na
+var float gTot  = na
+var float gDex  = na
+var float gPcO  = na
+var float gPcV  = na
+var float gEm   = na
+var int   gReg  = 0
+var float gCallN = 0.0
+var float gPutN  = 0.0
+var float gMagN  = 0.0
+var float gGC   = na      // أقوى جدار كول بالجاما
+var float gGP   = na      // أقوى جدار بوت بالجاما
+var float gSnap = 0.0     // وقت لقطة Cboe (ثواني)
+var float gSpot = na
+var wCk = array.new<float>()   // جدران الكول بالترتيب
+var wCn = array.new<float>()
+var wPk = array.new<float>()   // جدران البوت
+var wPn = array.new<float>()
+var wVk = array.new<float>()   // جدران الحجم
+if barstate.isfirst and str.length(gLine) > 0
+    clean = str.replace_all(str.replace_all(gLine, " ", ""), "\n", "")
+    for item in str.split(clean, ",")
+        q = str.split(item, ":")
+        if q.size() >= 2
+            ty = str.upper(q.get(1))
+            v0 = str.tonumber(q.get(0))
+            cnt = q.size() >= 3 ? nz(str.tonumber(q.get(2))) : 0.0
+            if ty == "J"
+                gReg := str.contains(q.get(0), "+") ? 1 : -1
+                if q.size() >= 3
+                    gw = str.split(q.get(2), "_")
+                    if gw.size() == 2
+                        a1 = str.tonumber(gw.get(0))
+                        a2 = str.tonumber(gw.get(1))
+                        gGC := nz(a1) > 0 ? a1 : na
+                        gGP := nz(a2) > 0 ? a2 : na
+            else if ty == "S"
+                gSpot := v0
+                gSnap := cnt
+            else if ty == "V" and not na(v0)
+                wVk.push(v0)
+            else if ty == "T"
+                gTot := v0
+            else if ty == "D"
+                gDex := v0
+            else if ty == "R"
+                gPcO := v0
+            else if ty == "Q"
+                gPcV := v0
+            else if ty == "E"
+                gEm := v0
+            else if ty == "G" and not na(v0)
+                gFlip := v0
+            else if ty == "X" and not na(v0)
+                gMP := v0
+            else if ty == "C" and not na(v0)
+                wCk.push(v0)
+                wCn.push(cnt)
+                if cnt >= gCallN
+                    gCall := v0
+                    gCallN := cnt
+            else if ty == "P" and not na(v0)
+                wPk.push(v0)
+                wPn.push(cnt)
+                if cnt >= gPutN
+                    gPut := v0
+                    gPutN := cnt
+            else if ty == "M" and not na(v0) and cnt >= gMagN
+                gMag := v0
+                gMagN := cnt
+    if gReg == 0 and not na(gTot)
+        gReg := gTot >= 0 ? 1 : -1
+hasG = not na(gCall) or not na(gPut) or not na(gFlip) or gReg != 0
+wAt(array<float> k, int i) =>
+    i < k.size() ? k.get(i) : na
+wC1 = wAt(wCk, 0)
+wC2 = wAt(wCk, 1)
+wC3 = wAt(wCk, 2)
+wP1 = wAt(wPk, 0)
+wP2 = wAt(wPk, 1)
+wP3 = wAt(wPk, 2)
+// ── نظام الجاما الحي: من السعر مقابل الانقلاب (يتحدث كل لحظة)
+liveReg = na(gFlip) ? gReg : close > gFlip + 5 ? 1 : close < gFlip - 5 ? -1 : 0
+regTxt = liveReg == 1 ? "🟢 فرامل" : liveReg == -1 ? "🔴 بنزين" : na(gFlip) ? "—" : "🟡 انقلاب"
+regCol = liveReg == 1 ? cUp : liveReg == -1 ? cDn : cMid
+staleMin = gSnap > 0 ? (timenow - gSnap * 1000) / 60000.0 : na
+
+// ── الجلسة الرسمية 9:30–4:00 نيويورك ─────────────────────
+inRTH  = timeframe.isintraday and not na(time(timeframe.period, "0930-1600", NY))
+newRTH = inRTH and not inRTH[1]
+var float sO = na
+var float sH = na
+var float sL = na
+var float sC = na
+var float pC = na
+var float pH = na
+var float pL = na
+var int   sBar = na
+var int   sTime = na
+var vpP = array.new<float>()
+var vpV = array.new<float>()
+if newRTH
+    pC := sC
+    pH := sH
+    pL := sL
+    sO := open
+    sH := high
+    sL := low
+    sBar := bar_index
+    sTime := time
+    vpP.clear()
+    vpV.clear()
+if inRTH
+    sH := math.max(nz(sH, high), high)
+    sL := math.min(nz(sL, low), low)
+    sC := close
+    vpP.push(hlc3)
+    vpV.push(nz(volume, 1))
+[vwap, vwU, vwL] = ta.vwap(hlc3, newRTH, 1.0)
+
+// ── المؤشرات ─────────────────────────────────────────────
+rsi = ta.rsi(close, 14)
+[diP, diM, adx] = ta.dmi(14, 14)
+atrD = request.security(syminfo.tickerid, "D", ta.atr(14)[1], lookahead = barmerge.lookahead_on)
+emHi = sO + emK * atrD
+emLo = sO - emK * atrD
+phv = ta.pivothigh(high, 3, 3)
+plv = ta.pivotlow(low, 3, 3)
+var float lastPH = na
+var float lastPL = na
+if not na(phv)
+    lastPH := phv
+if not na(plv)
+    lastPL := plv
+
+// الاتجاه: EMA9 فوق/تحت EMA21 (للفلاتر والتوافق)
+tfState() =>
+    e9 = ta.ema(close, 9)
+    e21 = ta.ema(close, 21)
+    close > e21 and e9 > e21 ? 1 : close < e21 and e9 < e21 ? -1 : 0
+// الحالة الحين: 2 صاعد · 1 ارتداد داخل هبوط · -1 تصحيح داخل صعود · -2 هابط · 0 متذبذب
+tfNow() =>
+    e9 = ta.ema(close, 9)
+    e21 = ta.ema(close, 21)
+    close > e9 and e9 > e21 ? 2 : close > e9 ? 1 : close < e9 and e9 < e21 ? -2 : close < e9 ? -1 : 0
+// حالة الفريمات من شموع مقفلة بس ([1] + lookahead) عشان ما يرسم الماضي بشي ما كان معروف
+tfC(string tf) =>
+    request.security(syminfo.tickerid, tf, tfState()[1], lookahead = barmerge.lookahead_on)
+h15  = tfC("15")
+h30  = tfC("30")
+h60  = tfC("60")
+h240 = tfC("240")
+hD   = tfC("D")
+nUpTF = (h15 > 0 ? 1 : 0) + (h30 > 0 ? 1 : 0) + (h60 > 0 ? 1 : 0) + (h240 > 0 ? 1 : 0) + (hD > 0 ? 1 : 0)
+nDnTF = (h15 < 0 ? 1 : 0) + (h30 < 0 ? 1 : 0) + (h60 < 0 ? 1 : 0) + (h240 < 0 ? 1 : 0) + (hD < 0 ? 1 : 0)
+// للعرض: حالة كل فريم الحين (الشمعة اللي تتكون)، تتغير مع السعر مباشرة
+tfL(string tf) =>
+    request.security(syminfo.tickerid, tf, tfNow())
+n15  = tfL("15")
+n30  = tfL("30")
+n60  = tfL("60")
+n240 = tfL("240")
+nD   = tfL("D")
+cNow = tfNow()        // حالة فريم الشارت نفسه
+m1s  = tfL("1")
+m5s  = tfL("5")
+m15s = tfL("15")
+m30s = tfL("30")
+[macdL, macdS, macdH] = ta.macd(close, 12, 26, 9)
+cci = ta.cci(hlc3, 20)
+vol15 = request.security(syminfo.tickerid, "15", ta.sma(high - low, 20)[1], lookahead = barmerge.lookahead_on)
+// السيولة في الجلسة: حجم الشموع الخضرا مقابل الحمرا
+var float buyV = 0.0
+var float sellV = 0.0
+if newRTH
+    buyV := 0.0
+    sellV := 0.0
+if inRTH and barstate.isconfirmed
+    if close >= open
+        buyV += nz(volume, 1)
+    else
+        sellV += nz(volume, 1)
+// ═══════════ حيتان SPY (من SPX Flow): دقيقة حجمها ≥ المعدل × wMult ═══════════
+[wiO, wiC, wiV, wiT] = request.security_lower_tf(spySym, "1", [open, close, volume, time])
+var float wAvg = na
+var int   wBN = 0
+var int   wSN = 0
+var float wBD = 0.0
+var float wSD = 0.0
+var float lwT = na
+var float lwP = na
+var float lwM = na
+var int   lwD = 0
+var array<float> fwT = array.new<float>()
+var array<float> fwU = array.new<float>()
+var array<float> fwD = array.new<float>()
+if newRTH
+    wBN := 0
+    wSN := 0
+    wBD := 0.0
+    wSD := 0.0
+    lwT := na
+    fwT.clear()
+    fwU.clear()
+    fwD.clear()
+int   barWB  = 0
+int   barWS  = 0
+float barWMul = 0.0
+wN = showWh ? wiV.size() : 0
+if wN > 0
+    for k = 0 to wN - 1
+        v = wiV.get(k)
+        o = wiO.get(k)
+        c = wiC.get(k)
+        t = wiT.get(k)
+        tm = hour(t, NY) * 60 + minute(t, NY)
+        if tm >= 570 and tm < 960 and not na(v) and v > 0
+            dol = v * c
+            if tm >= 575 and not na(wAvg) and wAvg > 0 and v >= wMult * wAvg and c != o
+                if c > o
+                    wBN += 1
+                    wBD += dol
+                    barWB += 1
+                else
+                    wSN += 1
+                    wSD += dol
+                    barWS += 1
+                lwT := t
+                lwP := c
+                lwM := v / wAvg
+                lwD := c > o ? 1 : -1
+                barWMul := math.max(barWMul, v / wAvg)
+            wAvg := na(wAvg) ? v : wAvg + (v - wAvg) * 2.0 / (wAvgLen + 1)
+            fwT.push(t)
+            fwU.push(c >= o ? dol : 0.0)
+            fwD.push(c < o ? dol : 0.0)
+if fwT.size() > 0
+    wLastT = fwT.last()
+    while fwT.size() > 0 and (fwT.first() < wLastT - flowWin * 60000 or fwT.size() > 3000)
+        fwT.shift()
+        fwU.shift()
+        fwD.shift()
+fwSU  = fwU.size() > 0 ? fwU.sum() : 0.0
+fwSD  = fwD.size() > 0 ? fwD.sum() : 0.0
+hasW  = fwSU + fwSD > 0
+wDom  = hasW ? 100.0 * fwSU / (fwSU + fwSD) : 50.0
+wNet  = wBD - wSD
+wEma9 = ta.ema(close, 9)
+wLo5  = ta.lowest(low, 5)
+wHi5  = ta.highest(high, 5)
+plotshape(showWDot and barWB > 0, "حوت شراء SPY", shape.circle, location.belowbar, color.new(#00e676, 0), size = size.tiny)
+plotshape(showWDot and barWS > 0, "حوت بيع SPY", shape.circle, location.abovebar, color.new(#ff1744, 0), size = size.tiny)
+wLong  = barWB > barWS and wDom >= minDom and nUpTF >= 3 and close > wEma9
+wShort = barWS > barWB and 100 - wDom >= minDom and nDnTF >= 3 and close < wEma9
+alertcondition(barstate.isconfirmed and wLong, "SPX Desk · دفعة حيتان صاعدة", "▲ SPX Desk: حيتان شراء في SPY + توافق الفريمات")
+alertcondition(barstate.isconfirmed and wShort, "SPX Desk · دفعة حيتان هابطة", "▼ SPX Desk: حيتان بيع في SPY + توافق الفريمات")
+fM(float x) => math.abs(x) >= 1e9 ? str.tostring(x / 1e9, "#.##") + "B$" : str.tostring(x / 1e6, "#.#") + "M$"
+
+// سجل آخر الإشارات
+var logT = array.new<string>()
+var logD = array.new<int>()
+var logP = array.new<float>()
+var logR = array.new<string>()
+atr5 = ta.atr(14)
+c5h = request.security(syminfo.tickerid, "5", close[1], lookahead = barmerge.lookahead_on)
+c5  = timeframe.period == "5" ? close : c5h   // آخر إغلاق M5 مكتمل
+
+// ── دوال مساعدة ──────────────────────────────────────────
+dec0(int v) =>
+    v >= 5 ? "صعود قوي" : v >= 2 ? "صعود" : v <= -5 ? "هبوط قوي" : v <= -2 ? "هبوط" : "انتظار"
+stTxt(int s) =>
+    s == 2 ? "▲ صاعد" : s == 1 ? "↗ ارتداد" : s == -1 ? "↘ تصحيح" : s == -2 ? "▼ هابط" : s > 0 ? "▲ صاعد" : s < 0 ? "▼ هابط" : "• متذبذب"
+stCol(int s) =>
+    s == 1 ? #80cbc4 : s == -1 ? #ffab91 : s > 0 ? cUp : s < 0 ? cDn : cMid
+f(float v) =>
+    na(v) ? "—" : str.tostring(v, "#,###.#")
+addL(array<string> nm, array<float> vs, array<color> cs, array<int> pr, string n, float v, color c, int p) =>
+    if not na(v)
+        nm.push(n)
+        vs.push(v)
+        cs.push(c)
+        pr.push(p)
+
+// ── خريطة السيولة ومنطقة القيمة ──────────────────────────
+var float poc = na
+var float vah = na
+var float val = na
+var vb = array.new<float>()
+if inRTH and vpP.size() > 2 and sH > sL and (barstate.islast or barstate.isconfirmed)
+    stp = (sH - sL) / bins
+    vb := array.new<float>(bins, 0.0)
+    for i = 0 to vpP.size() - 1
+        k = math.min(bins - 1, math.max(0, int((vpP.get(i) - sL) / stp)))
+        vb.set(k, vb.get(k) + vpV.get(i))
+    mxv = vb.max()
+    pk = vb.indexof(mxv)
+    poc := sL + (pk + 0.5) * stp
+    tot = vb.sum()
+    acc = mxv
+    lo = pk
+    hi = pk
+    while acc < tot * 0.7 and (lo > 0 or hi < bins - 1)
+        up = hi < bins - 1 ? vb.get(hi + 1) : -1.0
+        dn = lo > 0 ? vb.get(lo - 1) : -1.0
+        if up >= dn
+            hi += 1
+            acc += up
+        else
+            lo -= 1
+            acc += dn
+    vah := sL + (hi + 1) * stp
+    val := sL + lo * stp
+
+trendSc = h15 + h30 + h60 + h240 + hD
+sc = trendSc + (cNow > 0 ? 1 : cNow < 0 ? -1 : 0) + (close > vwap ? 1 : -1) + (na(poc) ? 0 : close > poc ? 1 : -1) + (rsi > 55 ? 1 : rsi < 45 ? -1 : 0) + (diP > diM ? 1 : -1) + (close > (sH + sL) / 2 ? 1 : -1)
+MXS = 11
+
+xUpF = ta.crossover(close, nz(gFlip))
+xDnF = ta.crossunder(close, nz(gFlip))
+bsUpF = ta.barssince(not na(gFlip) and xUpF)
+bsDnF = ta.barssince(not na(gFlip) and xDnF)
+
+nearAbove(float px) =>
+    float r = na
+    for v in array.from(sH, poc, vah, val, vwap, emHi, emLo, lastPH, lastPL, showPrev ? pC : na, showPrev ? pH : na, showPrev ? pL : na, gCall, gPut, gMag, gFlip, wC2, wC3, wP2, wP3, gGC, gGP, gMP)
+        if not na(v) and v > px + 0.5 and (na(r) or v < r)
+            r := v
+    r
+nearBelow(float px) =>
+    float r = na
+    for v in array.from(sL, poc, vah, val, vwap, emHi, emLo, lastPH, lastPL, showPrev ? pC : na, showPrev ? pH : na, showPrev ? pL : na, gCall, gPut, gMag, gFlip, wC2, wC3, wP2, wP3, gGC, gGP, gMP)
+        if not na(v) and v < px - 0.5 and (na(r) or v > r)
+            r := v
+    r
+
+// ── نجوم قوة المستوى: كم مصدر يتفق عليه ──────────────────
+stars(float v) =>
+    int n0 = 0
+    if not na(v)
+        isOI = wCk.includes(v) or wPk.includes(v) or v == nz(gMag, -1.0)
+        n0 += isOI ? 2 : 0
+        n0 += v == nz(gGC, -1.0) or v == nz(gGP, -1.0) ? 1 : 0
+        n0 += v == nz(gFlip, -1.0) ? 2 : 0
+        bool vHit = false
+        for k in wVk
+            if math.abs(k - v) <= 2
+                vHit := true
+        n0 += vHit ? 1 : 0
+        bool near = false
+        for x in array.from(vwap, poc, pH, pL, sH, sL, lastPH, lastPL)
+            if not na(x) and math.abs(x - v) <= 3
+                near := true
+        n0 += near ? 1 : 0
+        lo0 = na(gSpot) or na(gEm) ? emLo : gSpot - gEm
+        hi0 = na(gSpot) or na(gEm) ? emHi : gSpot + gEm
+        n0 += not na(lo0) and v >= lo0 and v <= hi0 ? 1 : 0
+    n0
+starTxt(float v) =>
+    n1 = stars(v)
+    n1 >= 5 ? "⭐⭐⭐" : n1 >= 3 ? "⭐⭐" : "⭐"
+
+// سهم لما يتفعّل سيناريو: إغلاق M5 يعدّي أقرب مستوى، والقرار بنفس الاتجاه
+// الفلاتر: توافق الفريمات + ADX + الوقت + نسبة ربح/مخاطرة
+var float trigUp = na
+var float trigDn = na
+var int   tDir = 0        // الصفقة اللي نقيسها: 1 صعود · -1 هبوط · 0 ما فيه
+var float tEnt = na
+var float tStp = na
+var float tTp  = na
+var int   nSig = 0
+var int   nWin = 0
+var int   nLoss = 0
+var float sumR = 0.0
+minsIn = inRTH and not na(sTime) ? (time - sTime) / 60000 : 0
+okTime = inRTH and minsIn >= skipOpen and na(time(timeframe.period, lastEntry, NY))
+if inRTH and barstate.isconfirmed
+    // قياس الصفقة المفتوحة: الهدف الأول قبل الوقف = نجاح
+    if tDir != 0
+        hitTp = tDir > 0 ? high >= tTp : low <= tTp
+        hitSt = tDir > 0 ? low <= tStp : high >= tStp
+        if hitSt
+            nLoss += 1
+            sumR -= 1.0
+            tDir := 0
+        else if hitTp
+            nWin += 1
+            sumR += math.abs(tTp - tEnt) / math.abs(tEnt - tStp)
+            tDir := 0
+    longOk  = not na(trigUp) and c5 > trigUp and sc >= 2 and nUpTF >= minAlign and adx >= adxMin and okTime
+    shortOk = not na(trigDn) and c5 < trigDn and sc <= -2 and nDnTF >= minAlign and adx >= adxMin and okTime
+    if tDir == 0 and (longOk or shortOk)
+        d = longOk ? 1 : -1
+        lvl = d > 0 ? trigUp : trigDn
+        stp0 = d > 0 ? lvl - stopATR * atr5 : lvl + stopATR * atr5
+        risk = math.max(math.abs(close - stp0), 0.01)
+        float tp0 = d > 0 ? nearAbove(close) : nearBelow(close)
+        // لو أول مستوى قريب مرة، ناخذ اللي بعده (لين 3 مستويات) عشان نسبة الربح/المخاطرة
+        for q = 1 to 2
+            if not na(tp0) and math.abs(tp0 - close) / risk < minRR
+                tp0 := d > 0 ? nearAbove(tp0) : nearBelow(tp0)
+        // ما فيه مستوى بعد السعر (قمة أو قاع جديد)؟ الهدف = المخاطرة × 1.5
+        if na(tp0) or math.abs(tp0 - close) / risk < minRR
+            tp0 := close + d * risk * math.max(minRR, 1.5)
+        rr = math.abs(tp0 - close) / risk
+        if rr >= minRR
+            tDir := d
+            tEnt := close
+            tStp := stp0
+            tTp := tp0
+            nSig += 1
+            logT.unshift(str.format_time(time, "HH:mm", NY))
+            logD.unshift(d)
+            logP.unshift(close)
+            logR.unshift((d > 0 ? "إغلاق فوق " : "إغلاق تحت ") + f(lvl) + " · " + str.tostring(d > 0 ? nUpTF : nDnTF) + "/5 فريمات")
+            if logT.size() > 3
+                logT.pop()
+                logD.pop()
+                logP.pop()
+                logR.pop()
+            if showSig
+                label.new(bar_index, d > 0 ? low : high, d > 0 ? "▲ صعود" : "▼ هبوط", style = d > 0 ? label.style_label_up : label.style_label_down, color = color.new(d > 0 ? cUp : cDn, 10), textcolor = color.white, size = size.tiny, tooltip = "دخول " + f(close) + " · وقف " + f(stp0) + " · هدف " + f(tp0) + " · ربح/مخاطرة " + str.tostring(rr, "#.0") + " · فريمات " + str.tostring(d > 0 ? nUpTF : nDnTF) + "/5")
+    trigUp := nearAbove(close)
+    trigDn := nearBelow(close)
+// آخر الجلسة: الصفقة المفتوحة تنحسب حسب السعر (ربح/خسارة جزئية)
+if newRTH and tDir != 0
+    rr2 = (close[1] - tEnt) * tDir / math.abs(tEnt - tStp)
+    sumR += rr2
+    if rr2 > 0
+        nWin += 1
+    else
+        nLoss += 1
+    tDir := 0
+
+// ── الرسم على آخر شمعة ───────────────────────────────────
+var bxs = array.new<box>()
+var lbs = array.new<label>()
+var lns = array.new<line>()
+tbl(string p, int c, int r) =>
+    table.new(p, c, r, bgcolor = color.new(cBg, 3), frame_color = #30363d, frame_width = 1, border_color = cLine, border_width = 1)
+// إطار حول الشارت: فوق + يمين + يسار + تحت
+var tTop = tbl(position.top_center, 9, 2)
+var tRgt = tbl(position.middle_right, 2, 14)
+var tBot = tbl(position.bottom_center, 9, 2)
+var tLft = tbl(position.middle_left, 2, 20)
+TW = 99.0 / 9          // فوق وتحت بعرض الشارت كامل
+SW = frSide / 2.0        // عمودين في كل جنب
+SH = 100.0 - frTop - frBot - 1   // ارتفاع الجنبين = اللي بين فوق وتحت
+
+
+if barstate.islast
+    for b in bxs
+        b.delete()
+    bxs.clear()
+    for l in lbs
+        l.delete()
+    lbs.clear()
+    for l in lns
+        l.delete()
+    lns.clear()
+    x1 = na(sBar) ? bar_index - 60 : sBar
+
+    if showVA and not na(vah) and not na(val)
+        bxs.push(box.new(x1, vah, bar_index + 2, val, border_color = color.new(#90caf9, 70), border_style = line.style_dotted, bgcolor = color.new(#90caf9, 94)))
+
+    if showVP and vb.size() == bins and sH > sL
+        stp = (sH - sL) / bins
+        mxv = vb.max()
+        pk = vb.indexof(mxv)
+        x0 = bar_index + 3
+        for k = 0 to bins - 1
+            w = int(math.round(vb.get(k) / mxv * vpW))
+            if w > 0
+                yb = sL + k * stp
+                mid = yb + stp / 2
+                strength = vb.get(k) / mxv
+                base = k == pk ? cMid : mid > close ? cDn : cUp
+                col = color.new(base, k == pk ? 15 : int(80 - strength * 45))
+                vtxt = vb.get(k) >= 1000 ? str.tostring(vb.get(k) / 1000, "#") + "K" : str.tostring(vb.get(k), "#")
+                bxs.push(box.new(x0, yb + stp * 0.9, x0 + w, yb + stp * 0.1, border_color = color.new(base, 100), bgcolor = col, text = w >= vpW * 0.45 ? vtxt : "", text_size = size.tiny, text_color = color.white, text_halign = text.align_right))
+
+    nm = array.new<string>()
+    vs = array.new<float>()
+    cs = array.new<color>()
+    pr = array.new<int>()
+    addL(nm, vs, cs, pr, "نقطة التحكم", poc, cMid, 3)
+    addL(nm, vs, cs, pr, "التوازن VWAP", vwap, #ff9800, 3)
+    addL(nm, vs, cs, pr, "قمة الجلسة", sH, cDn, 2)
+    addL(nm, vs, cs, pr, "قاع الجلسة", sL, cUp, 2)
+    addL(nm, vs, cs, pr, "أعلى القيمة", vah, #ff8a65, 2)
+    addL(nm, vs, cs, pr, "أدنى القيمة", val, #4db6ac, 2)
+    addL(nm, vs, cs, pr, "أعلى المتوقع", emHi, #ab47bc, 2)
+    addL(nm, vs, cs, pr, "أدنى المتوقع", emLo, #ab47bc, 2)
+    addL(nm, vs, cs, pr, lastPH > close ? "مقاومة لحظية" : "قمة سابقة", lastPH, #e57373, 1)
+    addL(nm, vs, cs, pr, lastPL < close ? "دعم لحظي" : "قاع سابق", lastPL, #81c784, 1)
+    if showGx
+        if wCk.size() > 0
+            for i = 0 to math.min(wCk.size(), 3) - 1
+                v = wCk.get(i)
+                addL(nm, vs, cs, pr, starTxt(v) + " جدار كول " + str.tostring(i + 1), v, i == 0 ? #ef5350 : #e57373, 4)
+        if wPk.size() > 0
+            for i = 0 to math.min(wPk.size(), 3) - 1
+                v = wPk.get(i)
+                addL(nm, vs, cs, pr, starTxt(v) + " جدار بوت " + str.tostring(i + 1), v, i == 0 ? #26a69a : #4db6ac, 4)
+        addL(nm, vs, cs, pr, starTxt(gGC) + " 🛡️ جدار الجاما كول", gGC, #ff5252, 5)
+        addL(nm, vs, cs, pr, starTxt(gGP) + " 🛡️ جدار الجاما بوت", gGP, #1de9b6, 5)
+        addL(nm, vs, cs, pr, starTxt(gMag) + " المغناطيس 🧲", gMag, #fdd835, 5)
+        addL(nm, vs, cs, pr, starTxt(gFlip) + " انقلاب الجاما", gFlip, #ff9800, 5)
+        addL(nm, vs, cs, pr, starTxt(gMP) + " Max Pain", gMP, #ab47bc, 4)
+    if showPrev
+        addL(nm, vs, cs, pr, "إغلاق أمس", pC, #b0bec5, 2)
+        addL(nm, vs, cs, pr, "قمة أمس", pH, #90a4ae, 1)
+        addL(nm, vs, cs, pr, "قاع أمس", pL, #90a4ae, 1)
+    m = vs.size()
+    if showLv and m > 0
+        idx = vs.sort_indices(order.ascending)
+        gN = array.new<string>()
+        gV = array.new<float>()
+        gC = array.new<color>()
+        gP = array.new<int>()
+        for j = 0 to m - 1
+            i = idx.get(j)
+            v = vs.get(i)
+            if gV.size() > 0 and v - gV.last() <= mergeP
+                k = gV.size() - 1
+                gN.set(k, gN.get(k) + " · " + nm.get(i))
+                if pr.get(i) > gP.get(k)
+                    gP.set(k, pr.get(i))
+                    gC.set(k, cs.get(i))
+            else
+                gN.push(nm.get(i))
+                gV.push(v)
+                gC.push(cs.get(i))
+                gP.push(pr.get(i))
+        g = gV.size()
+        dists = array.new<float>()
+        for j = 0 to g - 1
+            dists.push(math.abs(gV.get(j) - close) - (gP.get(j) >= 4 ? 100000.0 : gP.get(j) * 0.01))
+        keep = dists.sort_indices(order.ascending)
+        show = array.new<bool>(g, false)
+        for j = 0 to math.min(maxLv, g) - 1
+            show.set(keep.get(j), true)
+        gap = (sH - sL) / 28
+        float lastY = na
+        xl = bar_index + vpW + 6
+        for j = 0 to g - 1
+            if show.get(j)
+                v = gV.get(j)
+                c = gC.get(j)
+                strong = gP.get(j) >= 3
+                yy = na(lastY) ? v : math.max(v, lastY + gap)
+                lastY := yy
+                lns.push(line.new(x1, v, xl, v, color = color.new(c, strong ? 10 : 45), width = strong ? 2 : 1, style = strong ? line.style_solid : line.style_dotted))
+                side = v > close ? "▲ " : "▼ "
+                lbs.push(label.new(xl, yy, side + gN.get(j) + "  " + f(v) + "  (" + (v > close ? "+" : "") + str.tostring(v - close, "#.#") + ")", style = label.style_label_left, color = color.new(c, strong ? 5 : 25), textcolor = strong ? color.black : color.white, size = size.tiny))
+
+    dec = dec0(sc)
+    note = trendSc <= -2 and cNow > 0 ? " · ارتداد مؤقت ↗" : trendSc >= 2 and cNow < 0 ? " · تصحيح مؤقت ↘" : ""
+    dCol = sc >= 2 ? cUp : sc <= -2 ? cDn : cMid
+    pos = int(math.round((sc + MXS) / (2.0 * MXS) * 14))
+    gauge = ""
+    for g2 = 0 to 14
+        gauge += g2 == pos ? "●" : "━"
+    chg = na(pC) ? na : close - pC
+    upT  = nearAbove(close)
+    upG1 = na(upT) ? na : nearAbove(upT)
+    upG2 = na(upG1) ? na : nearAbove(upG1)
+    dnT  = nearBelow(close)
+    dnG1 = na(dnT) ? na : nearBelow(dnT)
+    dnG2 = na(dnG1) ? na : nearBelow(dnG1)
+    clr = color.new(cBg, 3)
+    gTxt = gReg > 0 ? "موجبة" : gReg < 0 ? "سالبة" : "—"
+    gCol = gReg > 0 ? cUp : gReg < 0 ? cDn : cMute
+
+    // ═══════════ فوق ═══════════
+    tTop.cell(0, 0, str.tostring(close, "#,###.##") + "\n" + (na(chg) ? "—" : (chg >= 0 ? "+" : "") + str.tostring(chg, "#.##") + " (" + str.tostring(chg / pC * 100, "#.##") + "%)"), width = TW, height = frTop / 2.0, text_color = na(chg) or chg >= 0 ? cUp : cDn, bgcolor = clr, text_size = tSz)
+    staleTxt = inRTH and not na(staleMin) and staleMin > staleLim ? "⚠️ بيانات الجاما قديمة (" + str.tostring(staleMin, "#") + "د) · الصق سطر جديد" : ""
+    tTop.cell(1, 0, "هبوط قوي  " + gauge + "  صعود قوي" + (note == "" ? "" : "\n" + note) + (staleTxt == "" ? "" : "\n" + staleTxt), width = TW, height = frTop / 2.0, text_color = dCol, bgcolor = clr, text_size = tSz)
+    for j = 2 to 6
+        tTop.cell(j, 0, "", width = TW, height = frTop / 2.0, bgcolor = clr)
+    tTop.merge_cells(1, 0, 6, 0)
+    tTop.cell(7, 0, (sc >= 2 ? "↑ " : sc <= -2 ? "↓ " : "• ") + dec, width = TW, height = frTop / 2.0, text_color = color.white, bgcolor = color.new(dCol, 20), text_size = hSz)
+    tTop.cell(8, 0, "", width = TW, height = frTop / 2.0, bgcolor = color.new(dCol, 20))
+    tTop.merge_cells(7, 0, 8, 0)
+    liq = hasW ? (wDom >= 50 ? "شراء " + str.tostring(wDom, "#") + "%" : "بيع " + str.tostring(100 - wDom, "#") + "%") : buyV + sellV > 0 ? (buyV >= sellV ? "شراء أقوى" : "بيع أقوى") : "—"
+    liqC = hasW ? (wDom >= 50 ? cUp : cDn) : buyV >= sellV ? cUp : cDn
+    tTop.cell(0, 1, (hasW ? "🐋 حيتان SPY\n" : "السيولة\n") + liq, width = TW, height = frTop / 2.0, text_color = liqC, bgcolor = color.new(liqC, 88), text_size = tSz)
+    tTop.cell(1, 1, "RSI · ADX\n" + str.tostring(rsi, "#.0") + " · " + str.tostring(adx, "#.0"), width = TW, height = frTop / 2.0, text_color = cTxt, bgcolor = clr, text_size = tSz)
+    tTop.cell(2, 1, "الزخم\n" + (diP > diM ? "↗ ميل شراء" : "↘ ميل بيع"), width = TW, height = frTop / 2.0, text_color = diP > diM ? cUp : cDn, bgcolor = clr, text_size = tSz)
+    tfN = array.from("M1", "M5", "M15", "M30")
+    tfS = array.from(m1s, m5s, m15s, m30s)
+    for j = 0 to 3
+        st = tfS.get(j)
+        tTop.cell(3 + j, 1, tfN.get(j) + "\n" + stTxt(st), width = TW, height = frTop / 2.0, text_color = stCol(st), bgcolor = color.new(stCol(st), 88), text_size = tSz)
+    tTop.cell(7, 1, "الجاما الحية\n" + regTxt + (na(gFlip) ? "" : " " + (close >= gFlip ? "+" : "") + str.tostring(close - gFlip, "#")), width = TW, height = frTop / 2.0, text_color = regCol, bgcolor = color.new(regCol, 85), text_size = tSz)
+    tTop.cell(8, 1, "الإشارة\n" + (sc >= 2 ? "ميل كول" : sc <= -2 ? "ميل بوت" : "انتظار"), width = TW, height = frTop / 2.0, text_color = dCol, bgcolor = color.new(dCol, 85), text_size = tSz)
+
+    // ═══════════ يمين: التحليل الذكي ═══════════
+    r = 0
+    tRgt.cell(0, r, "التحليل الذكي · " + str.format_time(time, "HH:mm", NY) + " نيويورك", width = SW * 2, height = SH * 0.06, text_color = cTxt, bgcolor = cHead, text_size = sSz)
+    tRgt.merge_cells(0, r, 1, r)
+    r += 1
+    tRgt.cell(0, r, "الخلاصة\n" + (sc >= 2 ? "↑ " : sc <= -2 ? "↓ " : "• ") + dec, height = SH * 0.12, text_color = dCol, bgcolor = color.new(dCol, 85), text_size = hSz)
+    tRgt.merge_cells(0, r, 1, r)
+    r += 1
+    keyLv = sc <= -2 ? upT : dnT
+    tRgt.cell(0, r, (sc <= -2 ? "هبوط ما دام تحت " : sc >= 2 ? "صعود ما دام فوق " : "انتظار عند ") + f(keyLv), height = SH * 0.06, text_color = cMute, bgcolor = clr, text_size = sSz)
+    tRgt.merge_cells(0, r, 1, r)
+    r += 1
+    if showWh
+        tRgt.cell(1, r, "🐋 شراء ▲\n" + str.tostring(wBN) + " حوت · " + fM(wBD), height = SH * 0.07, text_color = cUp, bgcolor = color.new(cUp, 88), text_size = sSz)
+        tRgt.cell(0, r, "🐋 بيع ▼\n" + str.tostring(wSN) + " حوت · " + fM(wSD), text_color = cDn, bgcolor = color.new(cDn, 88), text_size = sSz)
+        r += 1
+        chars = array.from("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█")
+        float mn = na
+        float mx = na
+        for i = 0 to 11
+            x = wNet[i]
+            if not na(x)
+                mn := na(mn) ? x : math.min(mn, x)
+                mx := na(mx) ? x : math.max(mx, x)
+        string spk = ""
+        for i = 11 to 0
+            x = wNet[i]
+            idx = na(x) or na(mn) or mx == mn ? 3 : int(math.round((x - mn) / (mx - mn) * 7))
+            spk += chars.get(idx)
+        lwTxt = na(lwT) ? "ما فيه حوت اليوم" : "آخر حوت " + str.format_time(int(lwT), "HH:mm", NY) + " · ×" + str.tostring(lwM, "#.#") + (lwD == 1 ? " شراء" : " بيع")
+        tRgt.cell(0, r, "الصافي " + fM(wNet) + "  " + spk + "\n" + lwTxt + " · سيطرة " + str.tostring(flowWin) + "د: " + (wDom >= 50 ? "شراء " + str.tostring(wDom, "#") : "بيع " + str.tostring(100 - wDom, "#")) + "%", height = SH * 0.07, text_color = wNet >= 0 ? cUp : cDn, bgcolor = clr, text_size = sSz)
+        tRgt.merge_cells(0, r, 1, r)
+        r += 1
+    ups = array.new<string>()
+    dns = array.new<string>()
+    nUpS = (m1s > 0 ? 1 : 0) + (m5s > 0 ? 1 : 0) + (m15s > 0 ? 1 : 0) + (m30s > 0 ? 1 : 0)
+    nDnS = (m1s < 0 ? 1 : 0) + (m5s < 0 ? 1 : 0) + (m15s < 0 ? 1 : 0) + (m30s < 0 ? 1 : 0)
+    if nDnS > 0
+        dns.push(str.tostring(nDnS) + " من M1–M30 هابطة ✓")
+    if nUpS > 0
+        ups.push(str.tostring(nUpS) + " من M1–M30 صاعدة ✓")
+    if nDnTF >= 3
+        dns.push("اتجاه " + str.tostring(nDnTF) + "/5 هابط ✓")
+    if nUpTF >= 3
+        ups.push("اتجاه " + str.tostring(nUpTF) + "/5 صاعد ✓")
+    if rsi < 45
+        dns.push("RSI تحت 45 ✓")
+    if rsi > 55
+        ups.push("RSI فوق 55 ✓")
+    if diP > diM
+        ups.push("ميل شراء" + (adx >= 20 ? " · ADX قوي" : "") + " ✓")
+    else
+        dns.push("ميل بيع" + (adx >= 20 ? " · ADX قوي" : "") + " ✓")
+    if macdH > 0
+        ups.push("MACD هستوجرام موجب ✓")
+    else
+        dns.push("MACD هستوجرام سالب ✓")
+    if close > vwap
+        ups.push("فوق التوازن VWAP ✓")
+    else
+        dns.push("تحت التوازن VWAP ✓")
+    if not na(poc)
+        if close > poc
+            ups.push("فوق نقطة التحكم ✓")
+        else
+            dns.push("تحت نقطة التحكم ✓")
+    if hasW and wDom >= minDom
+        ups.push("حيتان SPY شراء " + str.tostring(wDom, "#") + "% ✓")
+    if hasW and 100 - wDom >= minDom
+        dns.push("حيتان SPY بيع " + str.tostring(100 - wDom, "#") + "% ✓")
+    if not na(gFlip)
+        if close > gFlip
+            ups.push("فوق انقلاب الجاما ✓")
+        else
+            dns.push("تحت انقلاب الجاما ✓")
+    tRgt.cell(1, r, "مع الصعود", height = SH * 0.06, text_color = cUp, bgcolor = cHead, text_size = sSz)
+    tRgt.cell(0, r, "مع الهبوط", text_color = cDn, bgcolor = cHead, text_size = sSz)
+    r += 1
+    tRgt.cell(1, r, ups.size() > 0 ? array.join(ups, "\n") : "—", width = SW, height = showWh ? SH * 0.20 : SH * 0.34, text_color = cUp, bgcolor = color.new(cUp, 92), text_size = sSz, text_halign = text.align_right, text_valign = text.align_top)
+    tRgt.cell(0, r, dns.size() > 0 ? array.join(dns, "\n") : "—", width = SW, text_color = cDn, bgcolor = color.new(cDn, 92), text_size = sSz, text_halign = text.align_right, text_valign = text.align_top)
+    r += 1
+    // ── بطاقة الصفقة: إعداد A (ارتداد) · B (كسر) · C (استرجاع الانقلاب) على مستويات ⭐⭐⭐
+    strongV = array.new<float>()
+    for v in array.concat(array.copy(wCk), wPk)
+        if stars(v) >= 5 and not strongV.includes(v)
+            strongV.push(v)
+    for v in array.from(gGC, gGP, gMag, gFlip)
+        if not na(v) and stars(v) >= 5 and not strongV.includes(v)
+            strongV.push(v)
+    hm = hour(time, NY) * 60 + minute(time, NY)
+    cardTime = inRTH and hm >= 9 * 60 + 45 and hm < 15 * 60 + 30
+    string setup = ""
+    int sDir = 0
+    float sLvl = na
+    if not na(gFlip) and bsUpF <= 6 and low <= gFlip + 2 and close > gFlip
+        setup := "C · استرجاع الانقلاب"
+        sDir := 1
+        sLvl := gFlip
+    else if not na(gFlip) and bsDnF <= 6 and high >= gFlip - 2 and close < gFlip
+        setup := "C · استرجاع الانقلاب"
+        sDir := -1
+        sLvl := gFlip
+    if setup == "" and strongV.size() > 0
+        for v in strongV
+            if setup == ""
+                if liveReg == 1 and v < close and math.min(low, low[1]) <= v + 2 and close > open
+                    setup := "A · ارتداد"
+                    sDir := 1
+                    sLvl := v
+                else if liveReg == 1 and v > close and math.max(high, high[1]) >= v - 2 and close < open
+                    setup := "A · ارتداد"
+                    sDir := -1
+                    sLvl := v
+                else if liveReg == -1 and close < v and close[1] < v and close[2] >= v
+                    setup := "B · كسر"
+                    sDir := -1
+                    sLvl := v
+                else if liveReg == -1 and close > v and close[1] > v and close[2] <= v
+                    setup := "B · كسر"
+                    sDir := 1
+                    sLvl := v
+    if setup == "" and showWh and (wLong or wShort)
+        setup := "W · دفعة حيتان"
+        sDir := wLong ? 1 : -1
+        sLvl := wLong ? wLo5 + 5 : wHi5 - 5
+    if setup != ""
+        t1 = sDir > 0 ? nearAbove(close) : nearBelow(close)
+        t2 = na(t1) ? na : sDir > 0 ? nearAbove(t1) : nearBelow(t1)
+        sCol = sDir > 0 ? cUp : cDn
+        tRgt.cell(0, r, "🎯 بطاقة الصفقة · " + setup + (cardTime ? "" : "\n⛔ وقت ممنوع (أول 15د / آخر 30د / برا الجلسة)"), height = SH * 0.06, text_color = color.white, bgcolor = color.new(sCol, 35), text_size = sSz)
+        tRgt.merge_cells(0, r, 1, r)
+        r += 1
+        card = (sDir > 0 ? "▲ ميل كول" : "▼ ميل بوت") + " · المستوى " + f(sLvl) + " " + starTxt(sLvl)
+        card += "\nالوقف: إغلاق " + (sDir > 0 ? "تحت " + f(sLvl - 5) : "فوق " + f(sLvl + 5))
+        card += "\nهدف 1: " + f(t1) + " (بيع النص)" + "\nهدف 2: " + f(t2)
+        card += "\nالعقد: دلتا 0.30–0.50 · سبريد ≤ 5%"
+        card += "\nالحيتان: " + (not hasW ? "—" : (sDir > 0 ? wDom >= 50 : wDom < 50) ? "معك ✓ (" + str.tostring(sDir > 0 ? wDom : 100 - wDom, "#") + "%)" : "ضدك ⚠️ (" + str.tostring(sDir > 0 ? wDom : 100 - wDom, "#") + "%)")
+        card += "\nالحجم: " + (liveReg == 1 ? "100%" : liveReg == -1 ? "50–75%" : "50%") + " · وقف زمني 30د · العقد −40% خروج"
+        tRgt.cell(0, r, card, height = SH * 0.25, text_color = sCol, bgcolor = color.new(sCol, 88), text_size = sSz, text_halign = text.align_right)
+        tRgt.merge_cells(0, r, 1, r)
+        r += 1
+    else
+        tRgt.cell(0, r, "سيناريوهات التداول", height = SH * 0.06, text_color = cTxt, bgcolor = cHead, text_size = sSz)
+        tRgt.merge_cells(0, r, 1, r)
+        r += 1
+        tRgt.cell(1, r, "الصعود ▲\nيتفعّل فوق " + f(upT) + "\nإغلاق شمعة M5\nالأهداف\n" + f(upG1) + "\n" + f(upG2), height = SH * 0.25, text_color = cUp, bgcolor = color.new(cUp, 88), text_size = sSz)
+        tRgt.cell(0, r, "الهبوط ▼\nيتفعّل تحت " + f(dnT) + "\nإغلاق شمعة M5\nالأهداف\n" + f(dnG1) + "\n" + f(dnG2), text_color = cDn, bgcolor = color.new(cDn, 88), text_size = sSz)
+        r += 1
+    tRgt.cell(0, r, "مو توصية", height = SH * 0.05, text_color = cMute, bgcolor = clr, text_size = sSz)
+    tRgt.merge_cells(0, r, 1, r)
+
+    // ═══════════ يسار: الجدران والجاما + الإشارات ═══════════
+    lr = 0
+    nCw = math.min(wCk.size(), 3)
+    nPw = math.min(wPk.size(), 3)
+    nRows = (hasG ? 10 + nCw + nPw : 2) + 1 + math.max(1, logT.size())
+    LH = SH / nRows
+    tLft.cell(0, lr, "🧱 الجدران والجاما · من البوت", width = SW * 2, text_color = cTxt, bgcolor = cHead, height = LH, text_size = sSz)
+    tLft.merge_cells(0, lr, 1, lr)
+    lr += 1
+    if not hasG
+        tLft.cell(0, lr, "الصق سطر المؤشر من البوت\nفي الإعدادات ← الجاما", text_color = cMid, bgcolor = clr, height = LH, text_size = sSz)
+        tLft.merge_cells(0, lr, 1, lr)
+        lr += 1
+    else
+        regWhy = liveReg == 1 ? "الجدران تمسك · ارتداد" : liveReg == -1 ? "الكسر أسهل · حجم أصغر" : "متقلب عند الانقلاب · انتظار"
+        tLft.cell(0, lr, "الجاما الحية: " + regTxt + "\n" + regWhy, text_color = regCol, bgcolor = color.new(regCol, 85), height = LH, text_size = sSz)
+        tLft.merge_cells(0, lr, 1, lr)
+        lr += 1
+        kNm = array.from("المغناطيس 🧲", "Max Pain", "انقلاب الجاما", "🛡️ جاما كول", "🛡️ جاما بوت")
+        kVv = array.from(gMag, gMP, gFlip, gGC, gGP)
+        kCc = array.from(cMid, #ce93d8, #ff9800, #ff5252, #1de9b6)
+        for j = 0 to 4
+            v = kVv.get(j)
+            tLft.cell(1, lr, kNm.get(j), width = SW, text_color = kCc.get(j), bgcolor = clr, height = LH, text_size = sSz, text_halign = text.align_right)
+            tLft.cell(0, lr, na(v) ? "—" : f(v) + " " + starTxt(v) + (j == 2 ? " (" + (v > close ? "+" : "") + str.tostring(v - close, "#") + ")" : ""), width = SW, text_color = cTxt, bgcolor = clr, height = LH, text_size = sSz)
+            lr += 1
+        tLft.cell(0, lr, "🔴 جدران الكول (مقاومات)", text_color = cDn, bgcolor = cHead, height = LH, text_size = sSz)
+        tLft.merge_cells(0, lr, 1, lr)
+        lr += 1
+        if nCw > 0
+            for j = 0 to nCw - 1
+                v = wCk.get(j)
+                tLft.cell(1, lr, f(v) + " " + starTxt(v), text_color = cDn, bgcolor = clr, height = LH, text_size = sSz, text_halign = text.align_right)
+                tLft.cell(0, lr, str.tostring(wCn.get(j), "#,###") + " عقد", text_color = cTxt, bgcolor = clr, height = LH, text_size = sSz)
+                lr += 1
+        tLft.cell(0, lr, "🟢 جدران البوت (دعوم)", text_color = cUp, bgcolor = cHead, height = LH, text_size = sSz)
+        tLft.merge_cells(0, lr, 1, lr)
+        lr += 1
+        if nPw > 0
+            for j = 0 to nPw - 1
+                v = wPk.get(j)
+                tLft.cell(1, lr, f(v) + " " + starTxt(v), text_color = cUp, bgcolor = clr, height = LH, text_size = sSz, text_halign = text.align_right)
+                tLft.cell(0, lr, str.tostring(wPn.get(j), "#,###") + " عقد", text_color = cTxt, bgcolor = clr, height = LH, text_size = sSz)
+                lr += 1
+        tLft.cell(1, lr, "الجاما الكلية · الدلتا", text_color = cMute, bgcolor = clr, height = LH, text_size = sSz, text_halign = text.align_right)
+        tLft.cell(0, lr, (na(gTot) ? "—" : str.tostring(gTot, "#.##") + "B") + " · " + (na(gDex) ? "—" : str.tostring(gDex, "#.##") + "B"), text_color = nz(gTot) >= 0 ? cUp : cDn, bgcolor = clr, height = LH, text_size = sSz)
+        lr += 1
+    tLft.cell(0, lr, "أحدث الإشارات", text_color = cTxt, bgcolor = cHead, height = LH, text_size = sSz)
+    tLft.merge_cells(0, lr, 1, lr)
+    lr += 1
+    if logT.size() == 0
+        tLft.cell(0, lr, "ما فيه إشارة اليوم", text_color = cMute, bgcolor = clr, height = LH, text_size = sSz)
+        tLft.merge_cells(0, lr, 1, lr)
+        lr += 1
+    else
+        for j = 0 to logT.size() - 1
+            up = logD.get(j) > 0
+            tLft.cell(1, lr, logT.get(j) + "  " + (up ? "▲ صعود" : "▼ هبوط"), text_color = up ? cUp : cDn, bgcolor = clr, height = LH, text_size = sSz, tooltip = logR.get(j))
+            tLft.cell(0, lr, f(logP.get(j)), text_color = cTxt, bgcolor = clr, height = LH, text_size = sSz, tooltip = logR.get(j))
+            lr += 1
+
+    // ═══════════ تحت: الكروت ═══════════
+    bN = array.from("النطاق المتوقع", "تقلبات 15د", "الدعم", "المقاومة", "RSI", "ADX", "MACD", "CCI", "الحركة المتوقعة")
+    bV = array.from(f(emLo) + " – " + f(emHi), str.tostring(vol15, "#.0"), f(dnG1) + " – " + f(dnT), f(upT) + " – " + f(upG1), str.tostring(rsi, "#.0"), str.tostring(adx, "#.0"), str.tostring(macdL, "#.0"), str.tostring(cci, "#.0"), na(gEm) ? "—" : "±" + str.tostring(gEm, "#.0"))
+    bC = array.from(cTxt, cTxt, cUp, cDn, rsi > 55 ? cUp : rsi < 45 ? cDn : cTxt, adx >= 20 ? cUp : cMid, macdH > 0 ? cUp : cDn, cci > 0 ? cUp : cDn, #ab47bc)
+    for j = 0 to 8
+        tBot.cell(8 - j, 0, bN.get(j) + "\n" + bV.get(j), width = TW, height = frBot * 0.7, text_color = bC.get(j), bgcolor = clr, text_size = tSz)
+    nDone = nWin + nLoss
+    tBot.cell(0, 1, "الأداء على الشارت: " + str.tostring(nSig) + " إشارة · نجاح " + (nDone > 0 ? str.tostring(nWin * 100.0 / nDone, "#") + "%" : "—") + " · متوسط " + (nDone > 0 ? str.tostring(sumR / nDone, "#.##") + "R" : "—") + (nDone < 30 ? " · أقل من 30 صفقة: مو موثوق" : "") + "   ·   النتيجة " + str.tostring(sc) + " من ±" + str.tostring(MXS) + "   ·   مو توصية", height = frBot * 0.3, text_color = cMute, bgcolor = clr, text_size = sSz)
+    for j = 1 to 8
+        tBot.cell(j, 1, "", bgcolor = clr)
+    tBot.merge_cells(0, 1, 8, 1)
+
+// ── الإرسال لموقع سباكس (Webhook) ─────────────────────────
+// يرسل قراءة اللوحة كـ JSON كل كم دقيقة · يحتاج تنبيه: الشرط "SPX Desk" ← "أي استدعاء لدالة alert()"
+grpH = "الإرسال لموقع سباكس (Webhook)"
+sendHook = input.bool(true, "أرسل القراءة (يحتاج تنبيه alert() مع Webhook)", group = grpH)
+hookKey  = input.string("", "الكلمة السرية (نفس اللي في سكربت جوجل)", group = grpH)
+hookMin  = input.int(5, "كل كم دقيقة", minval = 1, maxval = 60, group = grpH)
+jn(float v) =>
+    na(v) ? "null" : str.tostring(v, "#.##")
+js(string v) =>
+    "\"" + str.replace_all(str.replace_all(v, "\\", ""), "\"", "'") + "\""
+varip int lastBucket = -1
+if sendHook and barstate.isrealtime
+    bucket = int(math.floor(timenow / (hookMin * 60000.0)))
+    if bucket != lastBucket
+        lastBucket := bucket
+        chgP = na(pC) or pC == 0 ? na : (close - pC) / pC * 100
+        sig = logT.size() > 0 ? logT.get(0) + " " + (logD.get(0) > 0 ? "صعود" : "هبوط") + " @ " + str.tostring(logP.get(0), "#.##") : ""
+        msg = "{" + "\"k\":" + js(hookKey) + ",\"v\":\"2.6\"" + ",\"t\":" + js(str.format_time(timenow, "yyyy-MM-dd HH:mm", NY)) + ",\"sym\":" + js(syminfo.ticker) + ",\"tf\":" + js(timeframe.period) + ",\"px\":" + jn(close) + ",\"chg\":" + jn(chgP) + ",\"dec\":" + js(dec0(sc)) + ",\"sc\":" + str.tostring(sc) + ",\"up\":" + jn(trigUp) + ",\"dn\":" + jn(trigDn) + ",\"vwap\":" + jn(vwap) + ",\"rsi\":" + jn(rsi) + ",\"adx\":" + jn(adx) + ",\"tfUp\":" + str.tostring(nUpTF) + ",\"tfDn\":" + str.tostring(nDnTF) + ",\"wd\":" + (hasW ? jn(wDom) : "null") + ",\"wnet\":" + (hasW ? jn(wNet / 1e6) : "null") + ",\"call\":" + jn(gCall) + ",\"put\":" + jn(gPut) + ",\"mag\":" + jn(gMag) + ",\"flip\":" + jn(gFlip) + ",\"reg\":" + str.tostring(nz(liveReg)) + ",\"gtot\":" + jn(gTot) + ",\"emLo\":" + jn(emLo) + ",\"emHi\":" + jn(emHi) + ",\"stale\":" + jn(staleMin) + ",\"sig\":" + js(sig) + "}"
+        alert(msg, alert.freq_all)

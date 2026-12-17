@@ -1,0 +1,206 @@
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (v, d = 0) => (v == null || v === '' || isNaN(+v)) ? '—' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const K = (v) => { const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v)); };
+const C = {r: '#ff3b5c', g: '#1fd18b', y: '#f5c542', o: '#ff8a3d', b: '#3d8bff', p: '#b57bff', m: '#8f9bb0', w: '#e9eef5'};
+const St = {i: 0, range: 0.02, mode: 'vol'};
+let A = null;
+
+/* ---------- المستويات المهمة ---------- */
+function keyLevels(l) {
+  const D = A.D, L = [], add = (p, name, kind) => { if (p == null || isNaN(+p)) return; const e = L.find((x) => Math.abs(x.p - p) < 0.01); if (e) { if (!e.name.includes(name)) e.name += ' · ' + name; } else L.push({p: +p, name, kind}); };
+  add(l.call_wall, 'جدار الكول', 'res'); add(l.put_wall, 'جدار البوت', 'sup'); add(l.magnet, 'المغناطيس', 'mag');
+  add(l.max_pain, 'Max Pain', 'mp'); add(l.sim_flip, 'انقلاب الجاما', 'flip');
+  if (l.straddle) { add(+(l.spot + l.straddle).toFixed(1), 'أعلى المتوقع', 'em'); add(+(l.spot - l.straddle).toFixed(1), 'أدنى المتوقع', 'em'); }
+  const rows = D.strikes.filter((r) => r.exp === l.exp && Math.abs(r.strike - l.spot) <= l.spot * 0.03);
+  rows.filter((r) => r.strike > l.spot).sort((a, b) => b.call_oi - a.call_oi).slice(0, 3).forEach((r) => add(r.strike, 'تركّز كول', 'res'));
+  rows.filter((r) => r.strike < l.spot).sort((a, b) => b.put_oi - a.put_oi).slice(0, 3).forEach((r) => add(r.strike, 'تركّز بوت', 'sup'));
+  if (D.today && l === D.levels[0]) { add(D.today.high, 'أعلى اليوم', 'day'); add(D.today.low, 'أدنى اليوم', 'day'); add(D.today.prev, 'إغلاق أمس', 'day'); }
+  return L.sort((a, b) => b.p - a.p);
+}
+const kindColor = (k) => ({res: C.r, sup: C.g, mag: C.y, mp: C.p, flip: C.o, em: C.b, day: C.m}[k] || C.w);
+
+/* ---------- خريطة السيولة ---------- */
+function drawMap(l, lv) {
+  const box = $('#dkMap'), W = box.clientWidth, H = box.clientHeight; if (!W) return;
+  const lo = l.spot * (1 - St.range), hi = l.spot * (1 + St.range), ax = 58;
+  const y = (v) => 10 + (H - 20) * (hi - v) / (hi - lo);
+  const rows = A.D.strikes.filter((r) => r.exp === l.exp && r.strike >= lo && r.strike <= hi);
+  const val = (r) => St.mode === 'vol' ? [r.call_vol, r.put_vol] : [r.call_oi, r.put_oi];
+  const mx = Math.max(1, ...rows.map((r) => val(r)[0] + val(r)[1]));
+  const step = rows.length > 1 ? Math.abs(y(rows[0].strike) - y(rows[1].strike)) : 10, th = Math.max(2, Math.min(16, step * 0.78)), maxL = (W - ax) * 0.42;
+  let o = `<defs><linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="${C.g}" stop-opacity=".25"/><stop offset="1" stop-color="${C.g}" stop-opacity=".9"/></linearGradient><linearGradient id="rl" x1="0" x2="1"><stop offset="0" stop-color="${C.r}" stop-opacity=".25"/><stop offset="1" stop-color="${C.r}" stop-opacity=".9"/></linearGradient></defs>`;
+  const span = hi - lo, st0 = span / 8, mg = Math.pow(10, Math.floor(Math.log10(st0))), stp = [1, 2, 2.5, 5, 10].map((m) => m * mg).find((q) => q >= st0);
+  for (let v = Math.ceil(lo / stp) * stp; v <= hi; v += stp) o += `<line x1="${ax}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1c2433"/><text x="${ax - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${C.m}">${esc(num(v))}</text>`;
+  if ($('#dkShowEM').checked && l.straddle) o += `<rect x="${ax}" y="${y(l.spot + l.straddle)}" width="${W - ax}" height="${y(l.spot - l.straddle) - y(l.spot + l.straddle)}" fill="${C.b}" fill-opacity=".08"/>`;
+  if ($('#dkShowBars').checked) rows.forEach((r) => {
+    const [c, p] = val(r), tot = c + p; if (!tot) return; const L = tot / mx * maxL, lp = p / tot * L, yy = y(r.strike) - th / 2;
+    o += `<rect x="${W - L}" y="${yy}" width="${lp}" height="${th}" fill="url(#rl)"/><rect x="${W - L + lp}" y="${yy}" width="${L - lp}" height="${th}" fill="url(#gl)"/>`;
+    if (tot / mx > 0.18 && th >= 9) o += `<text x="${W - L - 4}" y="${y(r.strike) + 4}" text-anchor="end" font-size="10.5" fill="${p > c ? C.r : C.g}">${esc(K(tot))}</text>`;
+  });
+  if ($('#dkShowLv').checked) {
+    const vis = lv.filter((x) => x.p >= lo && x.p <= hi).map((x) => ({...x, yy: y(x.p)})).sort((a, b) => a.yy - b.yy);
+    for (let i = 1; i < vis.length; i++) if (vis[i].yy - (vis[i - 1].ly ?? vis[i - 1].yy) < 19) vis[i].ly = (vis[i - 1].ly ?? vis[i - 1].yy) + 19;
+    vis.forEach((x) => {
+      const c = kindColor(x.kind), ly = x.ly ?? x.yy, txt = `${x.name} ${num(x.p, x.p % 1 ? 1 : 0)}`, w = txt.length * 6.4 + 16;
+      o += `<line x1="${ax}" x2="${W}" y1="${x.yy}" y2="${x.yy}" stroke="${c}" stroke-opacity=".75" stroke-dasharray="${x.kind === 'day' ? '2 4' : '6 4'}"/>`;
+      o += `<rect x="${ax + 6}" y="${ly - 9}" width="${w}" height="18" rx="9" fill="#0a0e16" stroke="${c}" stroke-opacity=".8"/><text x="${ax + 6 + w / 2}" y="${ly + 4}" text-anchor="middle" font-size="11" fill="${c}" direction="rtl">${esc(txt)}</text>`;
+    });
+  }
+  o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="0" y="${y(l.spot) - 10}" width="${ax - 2}" height="20" rx="4" fill="#fff"/><text x="${(ax - 2) / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
+  o += `<rect id="dkHov" x="${ax}" y="0" width="${W - ax}" height="${H}" fill="transparent"/>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="خريطة السيولة والمستويات حول السعر">${o}</svg>`;
+  const tip = document.createElement('div'); tip.className = 'dk-tip'; tip.hidden = true; box.appendChild(tip);
+  box.querySelector('#dkHov').onpointermove = (ev) => {
+    const b = box.getBoundingClientRect(), pv = hi - (ev.clientY - b.top - 10) / (H - 20) * (hi - lo);
+    const r = rows.reduce((a, q) => !a || Math.abs(q.strike - pv) < Math.abs(a.strike - pv) ? q : a, null); if (!r) return;
+    tip.replaceChildren(); [`سترايك ${num(r.strike)}`, `الحجم: كول ${num(r.call_vol)} · بوت ${num(r.put_vol)}`, `المفتوح: كول ${num(r.call_oi)} · بوت ${num(r.put_oi)}`, `صافي GEX: ${num(r.net_gex, 1)} م$`].forEach((t, i) => { const d = document.createElement(i ? 'div' : 'b'); d.textContent = t; if (!i) d.style.display = 'block'; tip.appendChild(d); });
+    tip.hidden = false; let x = ev.clientX - b.left + 12; if (x + tip.offsetWidth > b.width) x = ev.clientX - b.left - tip.offsetWidth - 12; tip.style.left = Math.max(0, x) + 'px'; tip.style.top = Math.max(0, ev.clientY - b.top - 20) + 'px';
+  };
+  box.querySelector('#dkHov').onpointerleave = () => { tip.hidden = true; };
+}
+
+/* ---------- العرض ---------- */
+function ring(label, value, frac, color) {
+  const r = 26, c = 2 * Math.PI * r, f = Math.max(0.04, Math.min(1, frac));
+  return `<div class="dk-ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" fill="none" stroke="#263043" stroke-width="6"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${f * c} ${c}" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="#e9eef5">${esc(value)}</text></svg>${esc(label)}</div>`;
+}
+function render() {
+  const D = A.D, l = D.levels[St.i] || D.levels[0], b = A.calcBias(l), lv = keyLevels(l), T = D.today;
+  const word = b.cls === 'p' ? 'بوت' : b.cls === 'c' ? 'كول' : b.n ? 'متردد' : '—';
+  const col = b.cls === 'p' ? C.r : b.cls === 'c' ? C.g : C.y;
+  $('#dkStamp').textContent = 'لقطة ' + D.stamp + ' نيويورك · متأخرة ~15 دقيقة';
+  $('#dkSmTime').textContent = (D.stamp.split(' ')[1] || '') + ' نيويورك';
+  const live = T && T.src && T.src !== 'Cboe' && T.last;   // السعر الحين وقت التحديث (Yahoo/CNBC)
+  const px = live ? T.last : l.spot;
+  const chg = T ? px - T.prev : null;
+  if (live) $('#dkStamp').textContent += ' · السعر من ' + T.src + ' ' + T.time + ' نيويورك';
+  $('#dkTick').innerHTML = [
+    ['SPX', num(px, 2), T ? `<span style="color:${chg >= 0 ? C.g : C.r}">${chg >= 0 ? '+' : ''}${num(chg, 2)} (${num(chg / T.prev * 100, 2)}%)</span>` : ''],
+    ['الحركة المتوقعة', '±' + num(l.straddle, 1), ''], ['الجاما الكلية', num(l.total_gex_b, 2) + 'B', ''],
+    ['بوت/كول', num(l.pc_oi, 2), ''], ['الميل', word, '']].map(([k, v, x]) => `<div>${esc(k)}<b>${esc(v)} ${x}</b></div>`).join('');
+  const hero = $('#dkHero'); hero.classList.toggle('up', b.cls === 'c');
+  $('#dkDec').textContent = word; $('#dkDec').style.color = col;
+  $('#dkScore').textContent = `${b.res} · ${b.sc > 0 ? '+' : ''}${b.sc} من ${b.n} علامات`;
+  $('#dkKnob').style.left = (b.n ? 50 - b.sc / b.n * 50 : 50) + '%';
+  $('#dkPrice').textContent = num(px, 2);
+  $('#dkChg').innerHTML = T ? `<span style="color:${chg >= 0 ? C.g : C.r}">${chg >= 0 ? '+' : ''}${esc(num(chg, 2))} (${esc(num(chg / T.prev * 100, 2))}%)</span> عن إغلاق أمس` : '';
+  $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
+  $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
+  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)`;
+  drawMap(l, lv);
+  $('#dkRng').textContent = l.straddle ? num(l.spot - l.straddle, 1) + ' – ' + num(l.spot + l.straddle, 1) : '—';
+  $('#dkEm').textContent = '±' + num(l.straddle, 1);
+  $('#dkSR').textContent = num(l.put_wall) + ' / ' + num(l.call_wall);
+  $('#dkRings').innerHTML = ring('الجاما (B)', num(l.total_gex_b, 1), Math.abs(l.total_gex_b) / 20, l.total_gex_b < 0 ? C.r : C.g) + ring('بوت/كول مفتوح', num(l.pc_oi, 2), l.pc_oi / 3, C.y) + ring('بوت/كول حجم', num(l.pc_vol, 2), l.pc_vol / 3, C.y) + ring('الدلتا (B)', num(l.net_dex_b, 1), Math.abs(l.net_dex_b) / 50, l.net_dex_b < 0 ? C.r : C.g);
+  const un = D.contracts.filter((r) => r.exp === l.exp && r.volume > r.oi && r.volume >= 500 && r.premium_k >= 100).sort((a, c) => c.premium_k - a.premium_k).slice(0, 12);
+  $('#dkUn').innerHTML = un.length ? un.map((r) => `<tr><td style="color:${r.type === 'Call' ? C.g : C.r}">${r.type === 'Call' ? 'كول' : 'بوت'} ${num(r.strike)}</td><td>${num(r.volume)}</td><td>${num(r.oi)}</td><td>${r.vol_oi == null ? '—' : num(r.vol_oi, 1)}</td><td>${num(r.premium_k / 1000, 1)}M$</td><td dir="ltr">${(r.dist > 0 ? '+' : '') + num(r.dist)}</td></tr>`).join('') : '<tr><td colspan="6" class="dk-mut">ما فيه نشاط غير عادي لهذا الانتهاء.</td></tr>';
+  $('#dkLv').innerHTML = lv.map((x) => { const d = x.p - l.spot; return `<tr><td dir="ltr" style="text-align:end">${num(x.p, x.p % 1 ? 1 : 0)}</td><td style="color:${kindColor(x.kind)}">${esc(x.name)}</td><td dir="ltr" style="text-align:end;color:${d >= 0 ? C.r : C.g}">${(d >= 0 ? '+' : '') + num(d, 1)}</td></tr>`; }).join('');
+  // التحليل الذكي
+  const dn = b.why.filter((_, i) => b.ws[i] < 0), upw = b.why.filter((_, i) => b.ws[i] > 0), nu = b.why.filter((_, i) => b.ws[i] === 0);
+  const inEM = !!l.straddle;
+  $('#dkSum').textContent = b.res; $('#dkSum').style.color = col;
+  $('#dkSumBox').className = 'dk-box ' + (b.cls === 'c' ? 'g' : b.cls === 'p' ? 'r' : '');
+  $('#dkSumTxt').textContent = b.n ? `${dn.length} علامات مع الهبوط و${upw.length} مع الصعود. ${l.sim_flip != null ? (l.spot < l.sim_flip ? 'السعر تحت انقلاب الجاما ' + num(l.sim_flip) + '، والجاما ' + l.regime + '.' : 'السعر فوق انقلاب الجاما ' + num(l.sim_flip) + '.') : ''}` : 'ما فيه بيانات كافية.';
+  const li = (arr) => arr.length ? arr.map((w) => `<li>${esc(w)}</li>`).join('') : '<li style="list-style:none">ما فيه</li>';
+  $('#dkDown').innerHTML = li(dn); $('#dkUp').innerHTML = li(upw);
+  $('#dkNeu').innerHTML = li(nu.concat(inEM ? ['النطاق المتوقع: ' + num(l.spot - l.straddle, 1) + ' – ' + num(l.spot + l.straddle, 1)] : []));
+  // السيناريوهات
+  const above = lv.filter((x) => x.p > l.spot + 0.5 && x.kind !== 'day').sort((a, c) => a.p - c.p), below = lv.filter((x) => x.p < l.spot - 0.5 && x.kind !== 'day').sort((a, c) => c.p - a.p);
+  const sc = (cls, title, trg, tg, cond) => `<div class="dk-box ${cls}"><span class="${cls === 'g' ? 'dk-g' : 'dk-r'}">${title}</span><b>${trg ? esc(num(trg.p, trg.p % 1 ? 1 : 0)) : '—'}</b><small class="dk-mut">${trg ? esc(cond + ' ' + trg.name) : 'ما فيه مستوى'}</small><div class="t">${tg.map((x) => `<span>${esc(num(x.p, x.p % 1 ? 1 : 0))}</span>`).join('')}</div><small class="dk-mut">${tg.length ? 'الأهداف' : ''}</small></div>`;
+  $('#dkScen').innerHTML = sc('g', 'سيناريو الصعود', above[0], above.slice(1, 3), 'ثبات فوق') + sc('r', 'سيناريو الهبوط', below[0], below.slice(1, 3), 'كسر تحت');
+}
+
+/* ---------- الأحداث ---------- */
+$('#dkExp').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.i = +bt.dataset.i; render(); });
+$('#dkRange').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.range = +bt.dataset.r; $('#dkRange').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
+$('#dkMode').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.mode = bt.dataset.m; $('#dkMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
+['#dkShowBars', '#dkShowEM', '#dkShowLv'].forEach((id) => $(id).addEventListener('change', () => A && render()));
+$('#dkBurger').addEventListener('click', () => $('#dkSide').classList.toggle('open'));
+$('#dkSide').addEventListener('click', (e) => { if (e.target.closest('a')) $('#dkSide').classList.remove('open'); });
+const cp = (btn, key) => $(btn).addEventListener('click', async () => { const t = A?.tv?.[key]; try { if (!t) throw 0; await navigator.clipboard.writeText(t); $('#dkCpMsg').textContent = 'تم النسخ ✓'; } catch (e) { $('#dkCpMsg').textContent = 'النسخ ما اشتغل: افتح قسم المؤشر وانسخ من هناك.'; } });
+cp('#dkCpLine', 'line'); cp('#dkCpCode', 'code');
+let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => A && !$('#deskView').hidden && render(), 120); }).observe($('#dkMap'));
+
+/* ---------- محلل سباكس (Claude) ---------- */
+let SAMPLE = null, aiHist = [], aiBusy = null;
+const lvOf = (exp) => { const D = A.D; return D.levels.find((r) => r.exp === exp) || D.levels[St.i] || D.levels[0]; };
+const AI_RULES = `أنت "محلل سباكس"، تشرح بيانات عقود SPX لمتداول سعودي. القواعد:
+- جاوب باللهجة السعودية وباختصار (حتى 8 أسطر)، وبدون جداول markdown.
+- استخدم الأدوات تجيب الأرقام. لا تخترع أي رقم، وإذا شي مو موجود في الأدوات قل إنه مو متوفر.
+- اذكر وقت اللقطة مرة وحدة (البيانات لقطة متأخرة ~15 دقيقة، مو مباشرة).
+- لا تعطي توصية شراء أو بيع أو دخول أو خروج. اشرح البيانات والسيناريوهات بس، واختم بـ "مو توصية".
+- الحجم ما يبيّن إذا الصفقة شراء أو بيع، فلا تستنتج اتجاه من الحجم لحاله.`;
+/* ---------- الفني والأنماط من الإغلاقات اليومية (Cboe) ---------- */
+let DAILY = null;
+const loadDaily = () => DAILY ? Promise.resolve(DAILY) : fetch((window.SPAX_DATA || 'data/') + 'spx_daily.json?t=' + Date.now(), {cache: 'no-store'}).then((r) => r.ok ? r.json() : null).then((d) => (DAILY = d)).catch(() => null);
+const r2 = (v, d = 2) => v == null || !isFinite(v) ? null : +v.toFixed(d);
+function tech(d) {
+  if (!d || !d.closes || d.closes.length < 30) return {error: 'ما فيه إغلاقات كافية'};
+  const rows = d.closes.slice(), t = d.today;
+  if (t && t.last && (!rows.length || rows[rows.length - 1][0] < t.date)) {
+    // إغلاق آخر جلسة لو ناقص من ملف الإغلاقات (نرجع يوم عمل قبل اليوم)
+    if (t.prev && rows.length && Math.abs(rows[rows.length - 1][1] - t.prev) > 0.5) { const pd = new Date(t.date + 'T12:00:00Z'); do pd.setUTCDate(pd.getUTCDate() - 1); while ([0, 6].includes(pd.getUTCDay())); const ps = pd.toISOString().slice(0, 10); if (ps > rows[rows.length - 1][0]) rows.push([ps, t.prev]); }
+    rows.push([t.date, t.last]);
+  }
+  const c = rows.map((r) => r[1]), n = c.length, last = c[n - 1];
+  const sma = (k) => n >= k ? c.slice(n - k).reduce((a, b) => a + b, 0) / k : null;
+  let g = 0, l = 0;                                  // RSI 14 (Wilder)
+  for (let i = 1; i < n; i++) { const ch = c[i] - c[i - 1], up = Math.max(ch, 0), dn = Math.max(-ch, 0); if (i <= 14) { g += up / 14; l += dn / 14; } else { g = (g * 13 + up) / 14; l = (l * 13 + dn) / 14; } }
+  const rsi = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  const lr = c.slice(1).map((v, i) => Math.log(v / c[i])), w = lr.slice(-20), mu = w.reduce((a, b) => a + b, 0) / w.length;
+  const vol20 = Math.sqrt(w.reduce((a, b) => a + (b - mu) ** 2, 0) / (w.length - 1)) * Math.sqrt(252) * 100;
+  const chg = (k) => n > k ? (last / c[n - 1 - k] - 1) * 100 : null;
+  const hi = Math.max(...c), lo = Math.min(...c);
+  let streak = 0; for (let i = n - 1; i > 0; i--) { const s0 = Math.sign(c[i] - c[i - 1]); if (!streak) streak = s0; else if (Math.sign(streak) === s0) streak += s0; else break; }
+  const DN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'], wd = {};
+  for (let i = 1; i < n; i++) { const day = new Date(rows[i][0] + 'T12:00:00Z').getUTCDay(), ret = (c[i] / c[i - 1] - 1) * 100; (wd[day] = wd[day] || []).push(ret); }
+  const weekday = Object.keys(wd).sort().map((k) => ({day: DN[k], days: wd[k].length, avg_change_pct: r2(wd[k].reduce((a, b) => a + b, 0) / wd[k].length, 3), up_ratio_pct: r2(wd[k].filter((x) => x > 0).length / wd[k].length * 100, 0)}));
+  const lv = A && A.D ? lvOf() : null, em = lv ? +lv.straddle : null;
+  const today = t ? {date: t.date, time_ny: t.time, open: t.open, high: t.high, low: t.low, last: t.last, prev_close: t.prev, gap_pts: r2(t.open - t.prev), change_pts: r2(t.last - t.prev), range_pts: r2(t.high - t.low), range_vs_expected_move_pct: em ? r2((t.high - t.low) / (2 * em) * 100, 0) : null} : null;
+  return {source: 'إغلاقات SPX اليومية من Cboe + شمعة اليوم من لقطة متأخرة ~15 دقيقة', days: n, last, sma20: r2(sma(20)), sma50: r2(sma(50)), sma200: r2(sma(200)), rsi14: r2(rsi, 1), realized_vol_20d_pct: r2(vol20, 1), change_pct: {d1: r2(chg(1)), d5: r2(chg(5)), d20: r2(chg(20))}, high_52w: hi, low_52w: lo, from_high_pct: r2((last / hi - 1) * 100), streak_days: streak, weekday_pattern: weekday, today, note: 'ما فيه شموع داخل اليوم ولا حجم للمؤشر نفسه: الفني على الإغلاقات اليومية بس'};
+}
+async function packet() {
+  const D = A.D, tc = tech(await loadDaily());
+  return {generated_at_ny: D.stamp, levels: D.levels.map((l) => ({exp: l.exp, spot: l.spot, call_wall: l.call_wall, put_wall: l.put_wall, magnet: l.magnet, max_pain: l.max_pain, gamma_flip: l.sim_flip, expected_move: l.straddle, total_gex_b: l.total_gex_b, regime: l.regime, pc_oi: l.pc_oi, pc_vol: l.pc_vol, net_dex_b: l.net_dex_b})),
+    bias: (() => { const b = A.calcBias(lvOf()); return {result: b.res, score: b.sc, of: b.n, signals: b.why}; })(),
+    key_levels: keyLevels(lvOf()).map((x) => ({price: x.p, name: x.name})), technicals: tc};
+}
+const aiTools = () => [
+  {name: 'technicals', description: 'الفني والأنماط الزمنية من إغلاقات SPX اليومية (~سنة): المتوسطات 20/50/200، RSI 14، التذبذب المحقق 20 يوم، التغير 1/5/20 يوم، أعلى وأدنى سنة، عدد الأيام المتتالية صعود/نزول، نمط أيام الأسبوع (متوسط التغير ونسبة أيام الصعود)، وشمعة اليوم (فجوة الافتتاح، المدى مقارنة بالحركة المتوقعة).', execute: async () => tech(await loadDaily())},
+  {name: 'snapshot', description: 'ملخص اللقطة: وقتها، والانتهاءات المتاحة، وشمعة اليوم (افتتاح/أعلى/أدنى/آخر/إغلاق أمس)، والانتهاء المختار في الشاشة.', execute: () => ({time_ny: A.D.stamp, expiries: A.D.levels.map((r) => r.exp), selected: (A.D.levels[St.i] || A.D.levels[0]).exp, today: A.D.today || null})},
+  {name: 'levels', description: 'مستويات انتهاء معيّن: السعر، جدار الكول، جدار البوت، المغناطيس، Max Pain، انقلاب الجاما، الحركة المتوقعة (straddle)، الجاما الكلية بالمليار، بوت/كول، الدلتا.', inputSchema: {type: 'object', properties: {exp: {type: 'string', description: 'YYYY-MM-DD، اختياري'}}}, execute: ({exp} = {}) => { const l = lvOf(exp); return {exp: l.exp, spot: l.spot, call_wall: l.call_wall, put_wall: l.put_wall, magnet: l.magnet, max_pain: l.max_pain, gamma_flip: l.sim_flip, expected_move: l.straddle, total_gex_billion: l.total_gex_b, regime: l.regime, pc_oi: l.pc_oi, pc_volume: l.pc_vol, net_delta_billion: l.net_dex_b}; }},
+  {name: 'bias', description: 'ميل السوق (كول/بوت/متردد) وعلاماته الخمس مع إشارة كل علامة (+1 كول، -1 بوت، 0 محايد).', inputSchema: {type: 'object', properties: {exp: {type: 'string'}}}, execute: ({exp} = {}) => { const b = A.calcBias(lvOf(exp)); return {result: b.res, score: b.sc, of: b.n, signals: b.why.map((w, i) => ({text: w, sign: b.ws[i]}))}; }},
+  {name: 'key_levels', description: 'قائمة المستويات المهمة مرتبة بالسعر مع نوعها.', inputSchema: {type: 'object', properties: {exp: {type: 'string'}}}, execute: ({exp} = {}) => keyLevels(lvOf(exp)).map((x) => ({price: x.p, name: x.name}))},
+  {name: 'strikes', description: 'بيانات السترايكات في نطاق: الفائدة المفتوحة والحجم للكول والبوت وصافي GEX بالمليون. أقصى 40 سترايك.', inputSchema: {type: 'object', properties: {exp: {type: 'string'}, from: {type: 'number'}, to: {type: 'number'}}, required: ['from', 'to']}, execute: ({exp, from, to}) => { const l = lvOf(exp); return A.D.strikes.filter((r) => r.exp === l.exp && r.strike >= from && r.strike <= to).slice(0, 40).map((r) => ({strike: r.strike, call_oi: r.call_oi, put_oi: r.put_oi, call_vol: r.call_vol, put_vol: r.put_vol, net_gex_m: r.net_gex})); }},
+  {name: 'unusual', description: 'أكبر العقود اللي حجمها اليوم أكبر من فائدتها المفتوحة (حجم ≥ 500، بريميوم ≥ 100 ألف$).', inputSchema: {type: 'object', properties: {exp: {type: 'string'}}}, execute: ({exp} = {}) => { const l = lvOf(exp); return A.D.contracts.filter((r) => r.exp === l.exp && r.volume > r.oi && r.volume >= 500 && r.premium_k >= 100).sort((a, b) => b.premium_k - a.premium_k).slice(0, 8).map((r) => ({type: r.type, strike: r.strike, volume: r.volume, oi: r.oi, mid: r.mid, delta: r.delta, premium_k: r.premium_k})); }}
+];
+function aiMsg(cls, text) { const d = document.createElement('div'); d.className = 'ai-m ' + cls; d.textContent = text; $('#aiLog').appendChild(d); $('#aiLog').scrollTop = 1e6; return d; }
+async function aiAsk(q) {
+  q = (q || '').trim(); if (!q || !SAMPLE || !A) return;
+  if (aiBusy) { aiBusy.abort(); }
+  aiMsg('ai-u', q); const out = aiMsg('ai-a', 'يفكر…'); $('#aiIn').value = '';
+  aiHist.push({role: 'user', content: (aiHist.length ? '' : AI_RULES + '\n\nسؤال المستخدم: ') + q});
+  const ctl = new AbortController(); aiBusy = ctl; $('#aiSend').disabled = true;
+  try {
+    const r = await SAMPLE(aiHist.slice(-12), {tools: aiTools(), signal: ctl.signal, cache: false, onText: ({text}) => { out.textContent = text; $('#aiLog').scrollTop = 1e6; }});
+    out.textContent = r.text || 'ما وصلني جواب.'; aiHist.push({role: 'assistant', content: r.text || ''});
+  } catch (e) {
+    aiHist.pop();
+    out.textContent = e?.code === 'rate_limited' ? 'وصلت حد الأسئلة مؤقتاً. جرّب بعد شوي.' : e?.code === 'not_granted' ? 'المحلل غير متاح في هذا العرض.' : (e?.name === 'AbortError' ? 'انلغى.' : 'صار خطأ، جرّب مرة ثانية.');
+    if (e?.code === 'not_granted') $('#aiCard').hidden = true;
+  }
+  if (aiBusy === ctl) aiBusy = null; $('#aiSend').disabled = false;
+}
+$('#aiForm').addEventListener('submit', (e) => { e.preventDefault(); aiAsk($('#aiIn').value); });
+$('#aiChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) aiAsk(b.dataset.q || b.textContent); });
+$('#aiCopy').addEventListener('click', async () => {
+  if (!A) return; const txt = 'حزمة بيانات SPX من سباكس (JSON) · مو توصية\n' + JSON.stringify(await packet(), null, 1);
+  try { await navigator.clipboard.writeText(txt); $('#aiCopy').textContent = '✓ انسخت'; } catch (e) { $('#aiCopy').textContent = 'ما قدرت أنسخ'; }
+  setTimeout(() => ($('#aiCopy').textContent = '📋 انسخ حزمة البيانات'), 2000);
+});
+if (window.claude?.use) window.claude.use('sample').then((s) => { SAMPLE = s; $('#aiCard').hidden = !s; }).catch(() => {});
+window.addEventListener('spaxdata', () => { A = window.SPAX; if (A && A.D) render(); });
+if (window.SPAX && window.SPAX.D) { A = window.SPAX; render(); }
+}

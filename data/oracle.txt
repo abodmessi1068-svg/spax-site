@@ -1,0 +1,346 @@
+//@version=6
+// ════════════════════════════════════════════════════════════
+//  SPX Oracle — v1.0  (العرّاف)
+//  3 محركات تتوقع الساعة الجاية + عقل دمج يتعلم مين يصدق
+//  👻 الأشباح: أقرب أيام تشبه شكل اليوم، ووش صار بعدها
+//  🧠 المتعلم السريع: انحدار لوجستي يتعلم من الشارت نفسه (بديل مؤقت للنموذج العميق)
+//  🌊 نظام السوق: ترند أو تذبذب (نسبة التباين)
+//  قراءة احتمالات، مو توصية
+// ════════════════════════════════════════════════════════════
+indicator("SPX Oracle", overlay = true, max_lines_count = 100, max_labels_count = 20, max_polylines_count = 30)
+
+NY = "America/New_York"
+
+// ── الإعدادات ────────────────────────────────────────────
+grpE = "التوقع"
+H      = input.int(4, "الأفق (كم شمعة قدام)", minval = 1, maxval = 24, group = grpE, tooltip = "على فريم 15 دقيقة: 4 = ساعة")
+minC   = input.float(0.55, "أقل ثقة عشان يعطي اتجاه (تحتها = ما أدري)", minval = 0.5, maxval = 0.8, step = 0.01, group = grpE)
+grpG = "👻 الأشباح"
+maxDays = input.int(80, "كم يوم يتذكر", minval = 20, maxval = 120, group = grpG)
+K       = input.int(8, "كم يوم شبيه ياخذ", minval = 3, maxval = 15, group = grpG)
+showGh  = input.bool(true, "ارسم الأشباح والمخروط", group = grpG)
+ghMult  = input.int(2, "طول الرسم = الأفق ×", minval = 1, maxval = 4, group = grpG)
+grpL = "🧠 العقل"
+eta     = input.float(2.0, "سرعة تعديل الأوزان", minval = 0.5, maxval = 6, step = 0.5, group = grpL)
+wFloor  = input.float(0.10, "أقل وزن لأي محرك", minval = 0.0, maxval = 0.3, step = 0.05, group = grpL)
+lr      = input.float(0.05, "سرعة تعلم المتعلم السريع", minval = 0.005, maxval = 0.3, step = 0.005, group = grpL)
+grpX = "الجاما (اختياري)"
+gLine   = input.text_area("", "الصق سطر المؤشر من البوت", group = grpX)
+grpT = "اللوحة"
+posIn   = input.string("أعلى يمين", "المكان", options = ["أعلى يمين", "أعلى يسار", "أسفل يمين", "أسفل يسار", "وسط يمين", "وسط يسار"], group = grpT)
+szIn    = input.string("صغير", "حجم الخط", options = ["صغير جداً", "صغير", "عادي"], group = grpT)
+tPos = switch posIn
+    "أعلى يسار" => position.top_left
+    "أسفل يمين" => position.bottom_right
+    "أسفل يسار" => position.bottom_left
+    "وسط يمين"  => position.middle_right
+    "وسط يسار"  => position.middle_left
+    => position.top_right
+tSz = szIn == "صغير جداً" ? size.tiny : szIn == "عادي" ? size.normal : size.small
+
+cBg   = #0f141b
+cHead = #1a2230
+cUp   = #26a69a
+cDn   = #ef5350
+cMid  = #fdd835
+cTxt  = #e6edf3
+cMute = #8b949e
+cPur  = #7f77dd
+
+// ── الجاما من سطر البوت ──────────────────────────────────
+var int   gReg  = 0
+var float gFlip = na
+if barstate.isfirst and str.length(gLine) > 0
+    clean = str.replace_all(str.replace_all(gLine, " ", ""), "\n", "")
+    for item in str.split(clean, ",")
+        q = str.split(item, ":")
+        if q.size() >= 2
+            ty = str.upper(q.get(1))
+            if ty == "J"
+                gReg := str.contains(q.get(0), "+") ? 1 : -1
+            else if ty == "G"
+                gFlip := str.tonumber(q.get(0))
+
+// ── الجلسة الرسمية ───────────────────────────────────────
+tfMin  = timeframe.in_seconds() / 60.0
+okTF   = timeframe.isintraday and tfMin <= 60
+M      = okTF ? int(math.ceil(390.0 / tfMin)) : 1
+inRTH  = okTF and not na(time(timeframe.period, "0930-1600", NY))
+newRTH = inRTH and not inRTH[1]
+
+// ── أدوات ─────────────────────────────────────────────────
+sig(float z) =>
+    1.0 / (1.0 + math.exp(-math.max(-30.0, math.min(30.0, z))))
+clip(float v, float a) =>
+    math.max(-a, math.min(a, nz(v)))
+pct(float p) =>
+    str.tostring(math.round(p * 100)) + "%"
+f(float v) =>
+    na(v) ? "—" : str.tostring(v, "#,###.#")
+
+// ── ذاكرة الأيام (كل يوم = شكله بالنسبة المئوية من الافتتاح) ──
+var days    = matrix.new<float>(0, math.max(M, 1))
+var curPath = array.new<float>()
+var float dOpen = na
+if newRTH
+    if curPath.size() >= int(M * 0.8)
+        row = array.new<float>(M, curPath.last())
+        for j = 0 to curPath.size() - 1
+            if j < M
+                row.set(j, curPath.get(j))
+        days.add_row(days.rows(), row)
+        if days.rows() > maxDays
+            days.remove_row(0)
+    curPath.clear()
+    dOpen := open
+if inRTH and not na(dOpen)
+    curPath.push((close - dOpen) / dOpen * 100)
+n = curPath.size() - 1
+
+// ══════════ 👻 محرك الأشباح ══════════
+float pGh = na
+nb = array.new<int>()     // أقرب الأيام
+nd = array.new<float>()   // المسافات
+nUpG = 0
+if inRTH and n >= 1 and n + H <= M - 1 and days.rows() >= K
+    stp = math.max(1, int(math.floor(n / 12.0)))
+    for r = 0 to days.rows() - 1
+        d = 0.0
+        j = n
+        while j >= 0
+            df = curPath.get(j) - days.get(r, j)
+            d += df * df
+            j -= stp
+        // نحفظ أقرب K
+        if nb.size() < K
+            nb.push(r)
+            nd.push(d)
+        else
+            worst = nd.max()
+            if d < worst
+                wi = nd.indexof(worst)
+                nb.set(wi, r)
+                nd.set(wi, d)
+    for i = 0 to nb.size() - 1
+        r = nb.get(i)
+        if days.get(r, n + H) > days.get(r, n)
+            nUpG += 1
+    pGh := (nUpG + 1.0) / (nb.size() + 2.0)
+
+// ══════════ 🌊 محرك نظام السوق ══════════
+atr = ta.atr(14)
+vwapS = ta.vwap(hlc3)
+ret1 = math.log(close / close[1])
+retq = math.log(close / close[4])
+v1 = ta.variance(ret1, 100)
+vq = ta.variance(retq, 100)
+VR = v1 > 0 ? vq / (4 * v1) : 1.0
+trT = gReg < 0 ? 1.0 : 1.05     // الجاما السالبة تسهّل تصنيف الترند
+mrT = gReg > 0 ? 1.0 : 0.95
+regime = VR > trT ? 1 : VR < mrT ? -1 : 0    // 1 ترند · -1 تذبذب · 0 محايد
+momZ = atr > 0 ? (close - close[4]) / atr : 0.0
+devZ = atr > 0 ? (close - vwapS) / atr : 0.0
+pRg = regime == 1 ? 0.5 + clip(0.10 * momZ, 0.25) : regime == -1 ? 0.5 - clip(0.10 * devZ, 0.25) : 0.5 + clip(0.04 * momZ, 0.1)
+
+// ══════════ 🧠 المتعلم السريع (انحدار لوجستي يتعلم أونلاين) ══════════
+rsi = ta.rsi(close, 14)
+[_m, _s, mH] = ta.macd(close, 12, 26, 9)
+x1 = clip((rsi - 50) / 25, 2)
+x2 = clip(atr > 0 ? mH / atr : 0, 3)
+x3 = clip(devZ, 3)
+x4 = clip(momZ, 3)
+x5 = na(gFlip) ? 0.0 : close > gFlip ? 1.0 : -1.0
+var lw = array.new<float>(6, 0.0)
+pLr = sig(lw.get(0) + lw.get(1) * x1 + lw.get(2) * x2 + lw.get(3) * x3 + lw.get(4) * x4 + lw.get(5) * x5)
+
+// ══════════ 🧩 عقل الدمج ══════════
+// أوزان لكل نظام سوق: [ترند 0..2] [محايد 3..5] [تذبذب 6..8] — بالترتيب: أشباح، متعلم، نظام
+var W = array.from(1/3.0, 1/3.0, 1/3.0, 1/3.0, 1/3.0, 1/3.0, 1/3.0, 1/3.0, 1/3.0)
+rb = regime == 1 ? 0 : regime == 0 ? 3 : 6
+wG = W.get(rb)
+wL = W.get(rb + 1)
+wR = W.get(rb + 2)
+num = (na(pGh) ? 0.0 : wG * pGh) + wL * pLr + wR * pRg
+den = (na(pGh) ? 0.0 : wG) + wL + wR
+pF = den > 0 ? num / den : 0.5
+conf = math.max(pF, 1 - pF)
+
+// ── التوقعات المعلّقة (تنتظر الأفق) ──
+var qT  = array.new<int>()
+var qE  = array.new<float>()
+var qG  = array.new<float>()
+var qL  = array.new<float>()
+var qR  = array.new<float>()
+var qF  = array.new<float>()
+var qB  = array.new<int>()
+var qX1 = array.new<float>()
+var qX2 = array.new<float>()
+var qX3 = array.new<float>()
+var qX4 = array.new<float>()
+var qX5 = array.new<float>()
+// السجل
+var int   nAll = 0
+var int   hAll = 0
+var bc = array.new<int>(3, 0)    // عدد: 55-60 · 60-70 · 70+
+var bh = array.new<int>(3, 0)    // صدق
+var int eG = 0
+var int eGh = 0
+var int eL = 0
+var int eLh = 0
+var int eR = 0
+var int eRh = 0
+
+if barstate.isconfirmed and okTF
+    // ① نحاسب اللي وصل أفقه
+    while qT.size() > 0 and qT.get(0) <= bar_index
+        ent = qE.shift()
+        qT.shift()
+        y = close > ent ? 1.0 : 0.0
+        g0 = qG.shift()
+        l0 = qL.shift()
+        r0 = qR.shift()
+        f0 = qF.shift()
+        b0 = qB.shift()
+        a1 = qX1.shift()
+        a2 = qX2.shift()
+        a3 = qX3.shift()
+        a4 = qX4.shift()
+        a5 = qX5.shift()
+        // تحديث الأوزان (Brier + ضرب أُسّي)
+        nwG = W.get(b0) * (na(g0) ? 1.0 : math.exp(-eta * math.pow(g0 - y, 2)))
+        nwL = W.get(b0 + 1) * math.exp(-eta * math.pow(l0 - y, 2))
+        nwR = W.get(b0 + 2) * math.exp(-eta * math.pow(r0 - y, 2))
+        s0 = nwG + nwL + nwR
+        nwG := math.max(nwG / s0, wFloor)
+        nwL := math.max(nwL / s0, wFloor)
+        nwR := math.max(nwR / s0, wFloor)
+        s1 = nwG + nwL + nwR
+        W.set(b0, nwG / s1)
+        W.set(b0 + 1, nwL / s1)
+        W.set(b0 + 2, nwR / s1)
+        // المتعلم السريع يتعلم
+        err = y - l0
+        lw.set(0, lw.get(0) + lr * err)
+        lw.set(1, lw.get(1) + lr * err * a1)
+        lw.set(2, lw.get(2) + lr * err * a2)
+        lw.set(3, lw.get(3) + lr * err * a3)
+        lw.set(4, lw.get(4) + lr * err * a4)
+        lw.set(5, lw.get(5) + lr * err * a5)
+        // سجل الصدق والمعايرة
+        c0 = math.max(f0, 1 - f0)
+        hit = (f0 > 0.5) == (y == 1.0)
+        if c0 >= minC
+            nAll += 1
+            hAll += hit ? 1 : 0
+            bi = c0 < 0.6 ? 0 : c0 < 0.7 ? 1 : 2
+            bc.set(bi, bc.get(bi) + 1)
+            bh.set(bi, bh.get(bi) + (hit ? 1 : 0))
+        if not na(g0) and g0 != 0.5
+            eG += 1
+            eGh += (g0 > 0.5) == (y == 1.0) ? 1 : 0
+        if l0 != 0.5
+            eL += 1
+            eLh += (l0 > 0.5) == (y == 1.0) ? 1 : 0
+        if r0 != 0.5
+            eR += 1
+            eRh += (r0 > 0.5) == (y == 1.0) ? 1 : 0
+    // ② نسجّل توقع جديد (داخل الجلسة، والأفق ما يعدّي الإغلاق)
+    if inRTH and n >= 1 and n + H <= M - 1
+        qT.push(bar_index + H)
+        qE.push(close)
+        qG.push(pGh)
+        qL.push(pLr)
+        qR.push(pRg)
+        qF.push(pF)
+        qB.push(rb)
+        qX1.push(x1)
+        qX2.push(x2)
+        qX3.push(x3)
+        qX4.push(x4)
+        qX5.push(x5)
+
+// ══════════ الرسم على آخر شمعة ══════════
+var tb = table.new(tPos, 2, 14, bgcolor = color.new(cBg, 3), frame_color = #30363d, frame_width = 1, border_color = color.new(cMute, 82), border_width = 1)
+var pls = array.new<polyline>()
+
+if barstate.islast
+    for p in pls
+        p.delete()
+    pls.clear()
+    tb.clear(0, 0, 1, 13)
+    clr = color.new(cBg, 3)
+    tb.cell(0, 0, "العرّاف · SPX Oracle", text_color = cTxt, bgcolor = cHead, text_size = tSz)
+    tb.merge_cells(0, 0, 1, 0)
+    if not okTF
+        tb.cell(0, 1, "يشتغل على فريم من دقيقة لين ساعة", text_color = cMid, bgcolor = clr, text_size = tSz)
+        tb.merge_cells(0, 1, 1, 1)
+    else
+        sure = conf >= minC
+        dCol = not sure ? cMid : pF > 0.5 ? cUp : cDn
+        head = not sure ? "ما أدري · انتظار" : pF > 0.5 ? "صعود " + pct(pF) : "هبوط " + pct(1 - pF)
+        tb.cell(0, 1, inRTH ? head : "السوق مسكّر · آخر قراءة: " + head, text_color = color.white, bgcolor = color.new(dCol, 25), text_size = szIn == "عادي" ? size.large : size.normal)
+        tb.merge_cells(0, 1, 1, 1)
+        nUp = int(math.round(pF * 20))
+        barTxt = ""
+        for i = 1 to 20
+            barTxt += i <= nUp ? "█" : "░"
+        tb.cell(0, 2, "هبوط " + pct(1 - pF) + "  " + barTxt + "  صعود " + pct(pF), text_color = dCol, bgcolor = clr, text_size = size.tiny)
+        tb.merge_cells(0, 2, 1, 2)
+        hor = str.tostring(H * tfMin, "#") + " دقيقة"
+        tb.cell(1, 3, "الأفق", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 3, str.tostring(H) + " شموع (" + hor + ")", text_color = cTxt, bgcolor = clr, text_size = tSz)
+        rgTxt = regime == 1 ? "ترند (الكسر يكمل)" : regime == -1 ? "تذبذب (الكسر فخ)" : "محايد"
+        tb.cell(1, 4, "🌊 نظام السوق", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 4, rgTxt + " · " + str.tostring(VR, "#.00"), text_color = regime == 1 ? cUp : regime == -1 ? cMid : cTxt, bgcolor = clr, text_size = tSz)
+        tb.cell(1, 5, "👻 الأشباح", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 5, na(pGh) ? (days.rows() < K ? "يجمع أيام (" + str.tostring(days.rows()) + "/" + str.tostring(K) + ")" : "—") : str.tostring(nUpG) + " من " + str.tostring(nb.size()) + " صعدت · " + pct(pGh), text_color = na(pGh) ? cMute : pGh > 0.5 ? cUp : cDn, bgcolor = clr, text_size = tSz)
+        tb.cell(1, 6, "🧠 المتعلم السريع", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 6, "صعود " + pct(pLr), text_color = pLr > 0.5 ? cUp : cDn, bgcolor = clr, text_size = tSz)
+        tb.cell(1, 7, "🌊 محرك النظام", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 7, "صعود " + pct(pRg), text_color = pRg > 0.5 ? cUp : pRg < 0.5 ? cDn : cTxt, bgcolor = clr, text_size = tSz)
+        tb.cell(1, 8, "الأوزان الحين", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 8, "👻 " + pct(wG / (wG + wL + wR)) + " · 🧠 " + pct(wL / (wG + wL + wR)) + " · 🌊 " + pct(wR / (wG + wL + wR)), text_color = cPur, bgcolor = clr, text_size = tSz)
+        tb.cell(1, 9, "سجل الصدق", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 9, nAll > 0 ? str.tostring(hAll) + " من " + str.tostring(nAll) + " (" + str.tostring(hAll * 100.0 / nAll, "#") + "%)" + (nAll < 30 ? " · مو موثوق بعد" : "") : "ما فيه توقعات محسوبة", text_color = nAll >= 30 and hAll * 1.0 / nAll > 0.55 ? cUp : cTxt, bgcolor = clr, text_size = tSz)
+        cal = ""
+        bn = array.from("55–60", "60–70", "70+")
+        for i = 0 to 2
+            cal += (i > 0 ? "\n" : "") + "لما قال " + bn.get(i) + "%: " + (bc.get(i) > 0 ? "صدق " + str.tostring(bh.get(i) * 100.0 / bc.get(i), "#") + "% (" + str.tostring(bc.get(i)) + ")" : "—")
+        tb.cell(1, 10, "المعايرة", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 10, cal, text_color = cTxt, bgcolor = clr, text_size = size.tiny)
+        tb.cell(1, 11, "دقة كل محرك", text_color = cMute, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 11, "👻 " + (eG > 0 ? str.tostring(eGh * 100.0 / eG, "#") + "%" : "—") + " · 🧠 " + (eL > 0 ? str.tostring(eLh * 100.0 / eL, "#") + "%" : "—") + " · 🌊 " + (eR > 0 ? str.tostring(eRh * 100.0 / eR, "#") + "%" : "—"), text_color = cTxt, bgcolor = clr, text_size = tSz)
+        tb.cell(0, 12, "الجاما: " + (gReg > 0 ? "موجبة" : gReg < 0 ? "سالبة" : "ما فيه سطر") + (na(gFlip) ? "" : " · انقلاب " + f(gFlip)), text_color = gReg < 0 ? cDn : gReg > 0 ? cUp : cMute, bgcolor = clr, text_size = size.tiny)
+        tb.merge_cells(0, 12, 1, 12)
+        tb.cell(0, 13, "احتمالات من التاريخ · مو توصية", text_color = cMute, bgcolor = clr, text_size = size.tiny)
+        tb.merge_cells(0, 13, 1, 13)
+
+        // ── الأشباح والمخروط ──
+        if showGh and not na(pGh) and nb.size() > 0
+            steps = math.min(H * ghMult, M - 1 - n)
+            if steps >= 1
+                hiA = array.new<float>(steps + 1, close)
+                loA = array.new<float>(steps + 1, close)
+                mnA = array.new<float>(steps + 1, 0.0)
+                for i = 0 to nb.size() - 1
+                    r = nb.get(i)
+                    base = days.get(r, n)
+                    pts = array.new<chart.point>()
+                    for s = 0 to steps
+                        pr = close * (1 + (days.get(r, n + s) - base) / 100)
+                        pts.push(chart.point.from_index(bar_index + s, pr))
+                        hiA.set(s, math.max(hiA.get(s), pr))
+                        loA.set(s, math.min(loA.get(s), pr))
+                        mnA.set(s, mnA.get(s) + pr / nb.size())
+                    up = days.get(r, n + steps) > base
+                    pls.push(polyline.new(pts, line_color = color.new(up ? cUp : cDn, 55), line_width = 1))
+                cone = array.new<chart.point>()
+                for s = 0 to steps
+                    cone.push(chart.point.from_index(bar_index + s, hiA.get(s)))
+                for s = steps to 0
+                    cone.push(chart.point.from_index(bar_index + s, loA.get(s)))
+                pls.push(polyline.new(cone, closed = true, line_color = color.new(cPur, 80), fill_color = color.new(cPur, 90)))
+                mp = array.new<chart.point>()
+                for s = 0 to steps
+                    mp.push(chart.point.from_index(bar_index + s, mnA.get(s)))
+                pls.push(polyline.new(mp, line_color = color.new(mnA.get(steps) >= close ? cUp : cDn, 0), line_width = 3))

@@ -1,0 +1,32 @@
+name: Live data
+
+on:
+  schedule:
+    - cron: "*/20 13-20 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      once:
+        description: "دورة وحدة حتى لو السوق مسكّر"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: loop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 bot/loop.py ${{ inputs.once && '--once' || '' }}
