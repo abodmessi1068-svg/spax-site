@@ -372,6 +372,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
     return `<td class="${c}">${esc(dp === 's' ? v : n(v, dp))}</td>`;
   }
   function render() {
+    try { sessionStorage.setItem('spaxDT', JSON.stringify({t: S.t, exp: S.exp, type: S.type, near: S.near, q: S.q, sk: S.sk, sd: S.sd})); } catch (e) {}
     const C = COLS[S.t];
     $('fExpL').hidden = S.t === 'levels' || S.t === 'unusual';
     $('fTypeL').hidden = S.t === 'levels' || S.t === 'strikes';
@@ -419,8 +420,12 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
       D.levels = lv.rows; D.strikes = st.rows; D.contracts = ct.rows;
       D.stamp = ((lv.meta || []).find((m) => m.label === 'وقت اللقطة (نيويورك)') || {}).value || '';
       S.exp = D.levels[0]?.exp || '';
+      try { const p = JSON.parse(sessionStorage.getItem('spaxDT') || 'null'); if (p) { Object.assign(S, p); if (!D.levels.some((r) => r.exp === S.exp)) S.exp = D.levels[0]?.exp || ''; } } catch (e) {}
+      document.querySelectorAll('#data .tabs button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.t === S.t)));
+      $('fType').value = S.type; $('fNear').value = String(S.near); $('fQ').value = S.q;
       $('fExp').innerHTML = D.levels.map((r, i) => `<option value="${esc(r.exp)}">${esc(r.exp)}${i ? '' : ' (الأقرب)'}</option>`).join('');
       $('dtStamp').textContent = 'لقطة ' + D.stamp + ' نيويورك · ' + D.contracts.length.toLocaleString('en-US') + ' عقد لأقرب ' + D.levels.length + ' انتهاءات.';
+      $('fExp').value = S.exp;
       render();
     } catch (e) { $('dtStamp').textContent = 'تعذّر تحميل البيانات.'; }
   })();
