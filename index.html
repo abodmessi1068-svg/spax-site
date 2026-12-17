@@ -1327,7 +1327,7 @@ $('#poForm').addEventListener('submit', async (e) => {
       const S = last.px + basis;
       const lv = [['جدار الكول', L.call_wall], ['جدار البوت', L.put_wall], ['المغناطيس', L.magnet], ['انقلاب الجاما', L.sim_flip], ['Max Pain', L.max_pain], ['أعلى المتوقع', L.straddle ? L.spot + L.straddle : null], ['أدنى المتوقع', L.straddle ? L.spot - L.straddle : null]].filter((x) => x[1] != null);
       const up = lv.filter((x) => x[1] > S).sort((a, b) => a[1] - b[1])[0], dn = lv.filter((x) => x[1] < S).sort((a, b) => b[1] - a[1])[0];
-      near = `<div>⬆️ فوقه: ${up ? up[0] + ' ' + f(up[1], 0) + ' <b>(+' + f(up[1] - S) + ')</b>' : '—'}</div><div>⬇️ تحته: ${dn ? dn[0] + ' ' + f(dn[1], 0) + ' <b>(−' + f(S - dn[1]) + ')</b>' : '—'}</div>`;
+      near = `<div>⬆️ فوقه: ${up ? up[0] + ' ' + f(up[1], 0) + ' <span style="font-weight:700">(+' + f(up[1] - S) + ')</span>' : '—'}</div><div>⬇️ تحته: ${dn ? dn[0] + ' ' + f(dn[1], 0) + ' <span style="font-weight:700">(−' + f(S - dn[1]) + ')</span>' : '—'}</div>`;
     }
     el.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap">${ch(5)}${ch(15)}${ch(60)}</div>${svg}${near}`;
   };
