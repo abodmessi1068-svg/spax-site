@@ -50,11 +50,11 @@ function drawMap(l, lv) {
   }
   o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="0" y="${y(l.spot) - 10}" width="${ax - 2}" height="20" rx="4" fill="#fff"/><text x="${(ax - 2) / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
   const LV = window.SPAX_LIVE;
-  if (LV && LV.px) {   // خط السعر الحي (SPX500) فوق خط اللقطة
-    const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LV.px))), ys = y(l.spot);
+  if (LV && LV.spx != null && LV.fresh) {   // خط السعر الحي (SPX تقديري = SPX500 + الفرق) فوق خط اللقطة
+    const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LV.spx))), ys = y(l.spot);
     let by = yv; if (Math.abs(by - ys) < 22) by = ys + (yv <= ys ? -22 : 22);
-    const arrow = LV.px > hi ? '▲ ' : LV.px < lo ? '▼ ' : '';
-    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2"/><rect x="0" y="${by - 10}" width="${ax - 2}" height="20" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(arrow + num(LV.px))}</text><title>السعر الحي ${esc(num(LV.px, 1))}</title>`;
+    const arrow = LV.spx > hi ? '▲ ' : LV.spx < lo ? '▼ ' : '';
+    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2"/><rect x="0" y="${by - 10}" width="${ax - 2}" height="20" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(arrow + num(LV.spx))}</text><title>السعر الحي ≈ SPX ${esc(num(LV.spx, 1))}</title>`;
   }
   o += `<rect id="dkHov" x="${ax}" y="0" width="${W - ax}" height="${H}" fill="transparent"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="خريطة السيولة والمستويات حول السعر">${o}</svg>`;
@@ -73,17 +73,42 @@ function ring(label, value, frac, color) {
   const r = 26, c = 2 * Math.PI * r, f = Math.max(0.04, Math.min(1, frac));
   return `<div class="dk-ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" fill="none" stroke="#263043" stroke-width="6"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${f * c} ${c}" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="#e9eef5">${esc(value)}</text></svg>${esc(label)}</div>`;
 }
+
+/* ميل السوق الحي: علامات الأوبشن من آخر لقطة + السعر الحي مقابل الانقلاب والافتتاح والجدران + قراءة شارتك من TradingView */
+function liveCtx(l) {
+  const LV = window.SPAX_LIVE;
+  if (!LV || !LV.fresh || LV.spx == null) return null;
+  return {LV, l: Object.assign({}, l, {spot: LV.spx})};
+}
+function liveBias(lL, LV) {
+  const b = A.calcBias(lL), add = (v, t) => { b.n++; b.sc += v; b.why.push(t); b.ws.push(v); };
+  const s = lL.spot;
+  if (lL.call_wall != null && s > lL.call_wall + 1) add(1, 'فوق جدار الكول (' + num(lL.call_wall) + ')');
+  else if (lL.put_wall != null && s < lL.put_wall - 1) add(-1, 'تحت جدار البوت (' + num(lL.put_wall) + ')');
+  if (LV.sc != null) add(LV.sc >= 2 ? 1 : LV.sc <= -2 ? -1 : 0, 'شارتك ' + (LV.sym || '') + ': ' + (LV.dec || '') + ' (' + (LV.sc > 0 ? '+' : '') + LV.sc + ' من 11)');
+  if (LV.wd != null) add(LV.wd >= 60 ? 1 : LV.wd <= 40 ? -1 : 0, 'تدفق الحيتان (SPY) ' + num(LV.wd, 0) + '% شراء');
+  const atWall = [lL.call_wall, lL.put_wall].some((w) => w != null && Math.abs(s - w) <= 3);
+  if (atWall && Math.abs(b.sc) < 3) { b.res = 'متردد: السعر يختبر جدار'; b.cls = 'm'; }
+  else if (b.sc >= 2) { b.res = 'ميل كول'; b.cls = 'c'; }
+  else if (b.sc <= -2) { b.res = 'ميل بوت'; b.cls = 'p'; }
+  else { b.res = 'متردد'; b.cls = 'm'; }
+  b.live = true;
+  return b;
+}
 function render() {
-  const D = A.D, l = D.levels[St.i] || D.levels[0], b = A.calcBias(l), lv = keyLevels(l), T = D.today;
+  const D = A.D, l0 = D.levels[St.i] || D.levels[0], lv = keyLevels(l0), T = D.today;
+  const LC = liveCtx(l0), l = LC ? LC.l : l0, b = LC ? liveBias(l, LC.LV) : A.calcBias(l0);
   const word = b.cls === 'p' ? 'بوت' : b.cls === 'c' ? 'كول' : b.n ? 'متردد' : '—';
   const col = b.cls === 'p' ? C.r : b.cls === 'c' ? C.g : C.y;
   $('#dkStamp').textContent = 'لقطة ' + D.stamp + ' نيويورك · متأخرة ~15 دقيقة';
   $('#dkSmTime').textContent = (D.stamp.split(' ')[1] || '') + ' نيويورك';
   const live = T && T.src && T.src !== 'Cboe' && T.last;   // السعر الحين وقت التحديث (Yahoo/CNBC)
-  const px = live ? T.last : l.spot;
+  const px = live ? T.last : l0.spot;
   const chg = T ? px - T.prev : null;
   if (live) $('#dkStamp').textContent += ' · السعر من ' + T.src + ' ' + T.time + ' نيويورك';
+  if (LC) $('#dkStamp').textContent += ' · الميل محسوب على السعر الحي';
   $('#dkTick').innerHTML = [
+    LC ? ['SPX ≈', num(l.spot, 1), T ? `<span style="color:${l.spot >= T.prev ? C.g : C.r}">${l.spot >= T.prev ? '+' : ''}${num((l.spot - T.prev) / T.prev * 100, 2)}%</span>` : ''] :
     ['SPX', num(px, 2), T ? `<span style="color:${chg >= 0 ? C.g : C.r}">${chg >= 0 ? '+' : ''}${num(chg, 2)} (${num(chg / T.prev * 100, 2)}%)</span>` : ''],
     ['الحركة المتوقعة', '±' + num(l.straddle, 1), ''], ['الجاما الكلية', num(l.total_gex_b, 2) + 'B', ''],
     ['بوت/كول', num(l.pc_oi, 2), ''], ['الميل', word, '']].map(([k, v, x]) => `<div>${esc(k)}<b>${esc(v)} ${x}</b></div>`).join('');
@@ -98,8 +123,8 @@ function render() {
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
   $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? ' · الخط السماوي = السعر الحي، الأبيض المتقطع = سعر اللقطة' : '');
-  drawMap(l, lv);
-  $('#dkRng').textContent = l.straddle ? num(l.spot - l.straddle, 1) + ' – ' + num(l.spot + l.straddle, 1) : '—';
+  drawMap(l0, lv);
+  $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
   $('#dkEm').textContent = '±' + num(l.straddle, 1);
   $('#dkSR').textContent = num(l.put_wall) + ' / ' + num(l.call_wall);
   $('#dkRings').innerHTML = ring('الجاما (B)', num(l.total_gex_b, 1), Math.abs(l.total_gex_b) / 20, l.total_gex_b < 0 ? C.r : C.g) + ring('بوت/كول مفتوح', num(l.pc_oi, 2), l.pc_oi / 3, C.y) + ring('بوت/كول حجم', num(l.pc_vol, 2), l.pc_vol / 3, C.y) + ring('الدلتا (B)', num(l.net_dex_b, 1), Math.abs(l.net_dex_b) / 50, l.net_dex_b < 0 ? C.r : C.g);
@@ -111,10 +136,17 @@ function render() {
   const inEM = !!l.straddle;
   $('#dkSum').textContent = b.res; $('#dkSum').style.color = col;
   $('#dkSumBox').className = 'dk-box ' + (b.cls === 'c' ? 'g' : b.cls === 'p' ? 'r' : '');
-  $('#dkSumTxt').textContent = b.n ? `${dn.length} علامات مع الهبوط و${upw.length} مع الصعود. ${l.sim_flip != null ? (l.spot < l.sim_flip ? 'السعر تحت انقلاب الجاما ' + num(l.sim_flip) + '، والجاما ' + l.regime + '.' : 'السعر فوق انقلاب الجاما ' + num(l.sim_flip) + '.') : ''}` : 'ما فيه بيانات كافية.';
+  const pos = (() => {
+    const s = l.spot, cw = l.call_wall, pw = l.put_wall, f1 = (v) => num(Math.abs(v), 1);
+    if (cw == null || pw == null) return '';
+    if (s > cw) return `السعر ${LC ? 'الحي ' : ''}≈ ${num(s, 1)} فوق جدار الكول ${num(cw)} بـ ${f1(s - cw)} نقطة.`;
+    if (s < pw) return `السعر ${LC ? 'الحي ' : ''}≈ ${num(s, 1)} تحت جدار البوت ${num(pw)} بـ ${f1(pw - s)} نقطة.`;
+    return `السعر ${LC ? 'الحي ' : ''}≈ ${num(s, 1)} بين جدار البوت ${num(pw)} (−${f1(s - pw)}) وجدار الكول ${num(cw)} (+${f1(cw - s)}).`;
+  })();
+  $('#dkSumTxt').textContent = b.n ? `${pos} ${dn.length} علامات مع الهبوط و${upw.length} مع الصعود.${LC ? '' : ' (من آخر لقطة)'}` : 'ما فيه بيانات كافية.';
   const li = (arr) => arr.length ? arr.map((w) => `<li>${esc(w)}</li>`).join('') : '<li style="list-style:none">ما فيه</li>';
   $('#dkDown').innerHTML = li(dn); $('#dkUp').innerHTML = li(upw);
-  $('#dkNeu').innerHTML = li(nu.concat(inEM ? ['النطاق المتوقع: ' + num(l.spot - l.straddle, 1) + ' – ' + num(l.spot + l.straddle, 1)] : []));
+  $('#dkNeu').innerHTML = li(nu.concat(inEM ? ['النطاق المتوقع: ' + num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1)] : []));
   // السيناريوهات
   const above = lv.filter((x) => x.p > l.spot + 0.5 && x.kind !== 'day').sort((a, c) => a.p - c.p), below = lv.filter((x) => x.p < l.spot - 0.5 && x.kind !== 'day').sort((a, c) => c.p - a.p);
   const sc = (cls, title, trg, tg, cond) => `<div class="dk-box ${cls}"><span class="${cls === 'g' ? 'dk-g' : 'dk-r'}">${title}</span><b>${trg ? esc(num(trg.p, trg.p % 1 ? 1 : 0)) : '—'}</b><small class="dk-mut">${trg ? esc(cond + ' ' + trg.name) : 'ما فيه مستوى'}</small><div class="t">${tg.map((x) => `<span>${esc(num(x.p, x.p % 1 ? 1 : 0))}</span>`).join('')}</div><small class="dk-mut">${tg.length ? 'الأهداف' : ''}</small></div>`;

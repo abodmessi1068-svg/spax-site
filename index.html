@@ -1200,8 +1200,8 @@ $('#poForm').addEventListener('submit', async (e) => {
 })();
 }
 </script>
-<script src="analysis.js?v=1797544677"></script>
-<script src="desk.js?v=1797544677"></script>
+<script src="analysis.js?v=1797545306"></script>
+<script src="desk.js?v=1797545306"></script>
 </body>
 </html>
 
@@ -1213,40 +1213,71 @@ $('#poForm').addEventListener('submit', async (e) => {
 <div id="liveBar" style="position:fixed;bottom:10px;inset-inline-start:10px;z-index:99;background:#111;color:#eee;border:1px solid #333;border-radius:10px;padding:6px 10px;font-size:13px">⏱️ بيانات الأوبشن تتحدث كل ٥ دقايق وقت السوق · <span id="liveT">…</span></div>
 <script>
 {
+  // السعر الحي من جدول TradingView (SPX500) + الفرق بينه وبين SPX من آخر لقطة
   const SHEET = '13a9k7B5y_1nDmlgJaYqSJIqaIabAFt6EUOIyYASbxlI';
-  const Q = encodeURIComponent('select A,B,C,E,F where A is not null order by A desc limit 1');
-  const URL_ = 'https://docs.google.com/spreadsheets/d/' + SHEET + '/gviz/tq?tqx=out:json&sheet=Sheet1&tq=' + Q;
+  const gv = (q) => 'https://docs.google.com/spreadsheets/d/' + SHEET + '/gviz/tq?tqx=out:json&sheet=Sheet1&tq=' + encodeURIComponent(q) + '&t=' + Date.now();
+  const rowsOf = async (q) => { const s = await (await fetch(gv(q), {cache: 'no-store'})).text(); return JSON.parse(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')'))).table.rows.map((r) => r.c); };
   const $ = (i) => document.getElementById(i);
   const f = (v, d = 1) => (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
-  let last = null;
+  const V = (c) => (c && c.v != null ? c.v : null);
+  const N = (c) => { const v = V(c); return v == null || v === '' || isNaN(+v) ? null : +v; };
+  // وقت نيويورك "YYYY-MM-DD HH:MM" من خانة t مهما كان نوعها
+  const T = (c) => {
+    if (!c) return null; const v = c.v;
+    if (typeof v === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d/.test(v)) return v.slice(0, 16);
+    const m = typeof v === 'string' && v.match(/^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+))?/);
+    if (m) { const p = (x) => String(x).padStart(2, '0'); return `${m[1]}-${p(+m[2] + 1)}-${p(m[3])} ${p(m[4] || 0)}:${p(m[5] || 0)}`; }
+    return null;
+  };
+  const addMin = (s, k) => { const d = new Date(s.replace(' ', 'T') + ':00Z'); d.setUTCMinutes(d.getUTCMinutes() + k); return d.toISOString().slice(0, 16).replace('T', ' '); };
+  let last = null, basis = null, basisAt = null, basisFor = null;
+  // الفرق = سعر SPX في اللقطة − سعر SPX500 بنفس الوقت (اللقطة متأخرة ~15 دقيقة، وSPX يقفل 16:00)
+  const calcBasis = async () => {
+    const D = window.SPAX && window.SPAX.D; const L = D && D.levels && D.levels[0];
+    if (!L || !D.stamp || basisFor === D.stamp) return;
+    let ref = addMin(D.stamp.slice(0, 16), -15);
+    if (ref.slice(11) > '16:00') ref = ref.slice(0, 11) + '16:00';
+    if (ref.slice(11) < '09:30') return;
+    try {
+      const rows = await rowsOf('select B,E where A is not null order by A desc limit 1500');
+      let best = null;
+      rows.forEach((c) => { const t = T(c[0]), p = N(c[1]); if (!t || p == null || t.slice(0, 10) !== ref.slice(0, 10)) return; const dm = Math.abs(new Date(t.replace(' ', 'T') + ':00Z') - new Date(ref.replace(' ', 'T') + ':00Z')) / 60000; if (dm <= 6 && (!best || dm < best.dm)) best = {dm, p, t}; });
+      basisFor = D.stamp;
+      if (best && Math.abs(L.spot - best.p) < 80) { basis = +(L.spot - best.p).toFixed(1); basisAt = best.t; } else { basis = null; basisAt = null; }
+      publish(true);
+    } catch (e) {}
+  };
+  const publish = (force) => {
+    if (!last) return;
+    const spx = basis == null ? null : +(last.px + basis).toFixed(1);
+    const prev = window.SPAX_LIVE;
+    window.SPAX_LIVE = Object.assign({}, last, {basis, basisAt, spx, fresh: Date.now() - last.recv < 10 * 60000});
+    if (force || !prev || prev.px !== last.px || prev.sc !== last.sc) window.dispatchEvent(new Event('spaxlive'));
+  };
   const show = () => {
     if (!last) return;
     const ago = Math.round((Date.now() - last.recv) / 1000);
     $('pxT').textContent = (last.sym || '') + ' · ' + (ago < 90 ? 'قبل ' + ago + ' ثانية' : 'قبل ' + Math.round(ago / 60) + ' دقيقة');
     $('pxT').style.color = ago > 600 ? '#f06a74' : '#9ab';
+    const L = window.SPAX && window.SPAX.D && window.SPAX.D.levels && window.SPAX.D.levels[0];
+    if (L) {
+      const S = basis == null ? null : last.px + basis;
+      if (S == null) { $('pxD').textContent = 'المسافة للجدران تطلع بعد ما نحسب فرق SPX500 عن SPX'; return; }
+      const d = (k, n) => L[k] ? n + ' ' + f(L[k], 0) + ' (' + (L[k] - S >= 0 ? '+' : '') + f(L[k] - S) + ')' : '';
+      $('pxD').textContent = '≈ SPX ' + f(S) + ' · ' + [d('call_wall', 'جدار الكول'), d('magnet', 'المغناطيس'), d('put_wall', 'جدار البوت')].filter(Boolean).join(' · ');
+    }
   };
   const tick = async () => {
     try {
-      const r = await fetch(URL_ + '&t=' + Date.now(), {cache: 'no-store'});
-      const s = await r.text();
-      const j = JSON.parse(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')));
-      const c = j.table.rows[0].c;
-      const px = +c[3].v, chg = c[4] && c[4].v != null ? +c[4].v : null;
-      last = {recv: Date.parse(c[0].v), sym: c[2] && c[2].v, px, chg};
-      const moved = !window.SPAX_LIVE || window.SPAX_LIVE.px !== px;
-      window.SPAX_LIVE = last; if (moved) window.dispatchEvent(new Event('spaxlive'));
-      $('pxV').textContent = f(px);
-      $('pxC').textContent = chg == null ? '' : (chg >= 0 ? '+' : '') + f(chg, 2) + '%';
-      $('pxC').style.color = chg >= 0 ? '#4cc58f' : '#f06a74';
-      const L = window.SPAX && window.SPAX.D && window.SPAX.D.levels && window.SPAX.D.levels[0];
-      if (L) {
-        const d = (k, n) => L[k] ? n + ' ' + f(L[k], 0) + ' (' + (L[k] - px >= 0 ? '+' : '') + f(L[k] - px) + ')' : '';
-        $('pxD').textContent = [d('call_wall', 'جدار الكول'), d('magnet', 'المغناطيس'), d('put_wall', 'جدار البوت')].filter(Boolean).join(' · ');
-      }
-      show(); hero();
+      const c = (await rowsOf('select A,B,C,E,F,G,H,K,L,M,N,O,P where A is not null order by A desc limit 1'))[0];
+      last = {recv: Date.parse(V(c[0])), t: T(c[1]), sym: V(c[2]), px: N(c[3]), chg: N(c[4]), dec: V(c[5]), sc: N(c[6]), vwap: N(c[7]), rsi: N(c[8]), adx: N(c[9]), tfUp: N(c[10]), tfDn: N(c[11]), wd: N(c[12])};
+      $('pxV').textContent = f(last.px);
+      $('pxC').textContent = last.chg == null ? '' : (last.chg >= 0 ? '+' : '') + f(last.chg, 2) + '%';
+      $('pxC').style.color = last.chg >= 0 ? '#4cc58f' : '#f06a74';
+      publish(false); show(); hero(); calcBasis();
     } catch (e) { $('pxT').textContent = 'تعذّر جلب السعر'; }
   };
-  // نحط السعر الحي مكان «سعر SPX وقت اللقطة»
+  // كرت السعر في المنصة
   const hero = () => {
     if (!last) return;
     const box = document.querySelector('.dk-price'); if (!box) return;
@@ -1261,11 +1292,12 @@ $('#poForm').addEventListener('submit', async (e) => {
       s.style.color = last.chg >= 0 ? '#4cc58f' : '#f06a74';
       s.textContent = last.chg == null ? '' : (last.chg >= 0 ? '+' : '') + f(last.chg, 2) + '% ';
       c.append(s, document.createTextNode('· ' + t));
+      if (basis != null) { const e = document.createElement('div'); e.style.cssText = 'font-size:12px;opacity:.8;margin-top:2px'; e.textContent = '≈ SPX ' + f(last.px + basis) + ' (تقديري: الفرق ' + (basis >= 0 ? '+' : '') + f(basis) + ' من لقطة ' + basisAt.slice(11) + ')'; c.append(e); }
     }
   };
   window.spaxHero = hero;
-  window.addEventListener('spaxdata', () => setTimeout(hero, 0));
-  tick(); setInterval(tick, 20000); setInterval(() => { show(); hero(); }, 5000);
+  window.addEventListener('spaxdata', () => { setTimeout(hero, 0); calcBasis(); });
+  tick(); setInterval(tick, 20000); setInterval(() => { show(); hero(); }, 5000); setInterval(calcBasis, 60000);
 }
 </script>
 <script>
