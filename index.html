@@ -123,6 +123,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
       <a href="#chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-6 4 3 8-9"/><path d="M3 21h18"/></svg>الشارت اليومي</a>
       <a href="#analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="12" width="3" height="8"/><rect x="10.5" y="7" width="3" height="13"/><rect x="17" y="3" width="3" height="17"/></svg>التحليل الكامل</a>
       <a href="#contracts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>العقود</a>
+      <a href="#data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></svg>جدول البيانات</a>
       <a href="#scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M4 12h16"/></svg>حلّل صورة الشارت</a>
       <a href="#live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>شارتي المباشر</a>
       <a href="#tv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18l5-5 3 3 8-8"/><circle cx="20" cy="8" r="1.5"/></svg>مؤشر TradingView</a>
@@ -179,6 +180,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
                 <button type="button" id="dkCpLine">📋 نسخ سطر المؤشر</button>
                 <button type="button" id="dkCpCode">💻 نسخ كود المؤشر</button>
                 <a href="#contracts">📑 فلترة العقود</a>
+                <a href="#data">📋 جدول البيانات</a>
                 <a href="#analysis">📊 الجاما والدلتا</a>
                 <a href="#chart">📈 الشارت اليومي</a>
                 <a href="#join">✉️ سجّل اهتمامك</a>
@@ -225,7 +227,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
       سباكس
     </a>
     <nav aria-label="الأقسام">
-      <a href="#desk" style="color:#fff;background:#ff3b5c">المنصة</a><a href="#today">قراءة اليوم</a><a href="#chart">الشارت</a><a href="#analysis">التحليل</a><a href="#contracts">العقود</a><a href="#scan">حلّل صورة</a><a href="#live">شارتي المباشر</a><a href="#tv">المؤشر</a><a href="#services">الخدمات</a><a href="#posts">التحليلات</a><a href="#join">سجّل</a><a href="#faq">الأسئلة</a><a href="#admin" id="navAdmin" hidden>الإدارة</a>
+      <a href="#desk" style="color:#fff;background:#ff3b5c">المنصة</a><a href="#today">قراءة اليوم</a><a href="#data">الجدول</a><a href="#chart">الشارت</a><a href="#analysis">التحليل</a><a href="#contracts">العقود</a><a href="#scan">حلّل صورة</a><a href="#live">شارتي المباشر</a><a href="#tv">المؤشر</a><a href="#services">الخدمات</a><a href="#posts">التحليلات</a><a href="#join">سجّل</a><a href="#faq">الأسئلة</a><a href="#admin" id="navAdmin" hidden>الإدارة</a>
     </nav>
   </div>
 </header>
@@ -290,6 +292,140 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
     <p class="small mut" style="margin-top:10px">قراءة مبنية على بيانات عقود حقيقية، مو توقع مضمون ومو توصية. التفاصيل الكاملة في <a href="#analysis">التحليل</a>.</p>
   </div>
 </section>
+
+<section class="band" id="data">
+<style>
+#data .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+#data .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 10px}
+#data .tabs button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+#data .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#data .flt{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px}
+#data .flt label{font-size:13px;color:var(--mut)}#data .flt select,#data .flt input{width:auto;min-width:130px;display:block;margin-top:4px}
+#data .acts{display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto}
+#data .acts button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+#data .tw{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:12px}
+#data table{font-variant-numeric:tabular-nums}
+#data thead th{position:sticky;top:0;background:var(--panel);cursor:pointer;z-index:1}
+#data th[aria-sort=ascending]::after{content:" ▲"}#data th[aria-sort=descending]::after{content:" ▼"}
+#data td.c{color:var(--call)}#data td.p{color:var(--put)}#data td.pos{color:var(--ok)}#data td.neg{color:var(--put)}
+#data .more{margin-top:10px;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+#data .note{font-size:13px;color:var(--mut);margin:8px 0 0}
+</style>
+<div class="wrap">
+  <h2>📋 جدول البيانات</h2>
+  <p class="mut" id="dtStamp" style="margin:6px 0 0">جاري تحميل البيانات…</p>
+  <div class="tabs" role="group" aria-label="الجداول">
+    <button type="button" data-t="levels" aria-pressed="true">المستويات المهمة</button>
+    <button type="button" data-t="strikes" aria-pressed="false">السترايكات</button>
+    <button type="button" data-t="contracts" aria-pressed="false">كل العقود</button>
+    <button type="button" data-t="unusual" aria-pressed="false">النشاط غير العادي</button>
+  </div>
+  <div class="flt">
+    <label id="fExpL">الانتهاء<select id="fExp"></select></label>
+    <label id="fTypeL">النوع<select id="fType"><option value="">الكل</option><option value="Call">كول</option><option value="Put">بوت</option></select></label>
+    <label id="fNearL">النطاق حول السعر<select id="fNear"><option value="1">±1%</option><option value="2" selected>±2%</option><option value="5">±5% (الكل)</option></select></label>
+    <label id="fQL">سترايك<input id="fQ" type="number" inputmode="numeric" placeholder="مثلاً 7200"></label>
+    <div class="acts"><button type="button" id="dtCsv">⬇️ تحميل CSV</button><button type="button" id="dtCopy">📋 نسخ الجدول</button></div>
+  </div>
+  <div class="tw"><table id="dtTable"><thead id="dtHead"></thead><tbody id="dtBody"></tbody></table></div>
+  <button type="button" class="more" id="dtMore" hidden>عرض المزيد</button>
+  <p class="note" id="dtNote"></p>
+  <p class="note">اضغط على عنوان أي عمود للترتيب. البيانات لقطة Cboe متأخرة ~15 دقيقة، وتتحدث مع الصفحة كل ٥ دقايق. قراءة للبيانات، مو توصية.</p>
+</div>
+</section>
+<script>
+{
+  const $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const n = (v, d = 0) => v == null || v === '' || !isFinite(v) ? '' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const D = {};
+  const S = {t: 'levels', exp: '', type: '', near: 2, q: '', sk: null, sd: -1, lim: 150};
+  // كل عمود: [المفتاح، العنوان، المنازل العشرية، دالة اللون (اختياري)]
+  const sign = (v) => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+  const COLS = {
+    levels: [['exp', 'الانتهاء', 's'], ['spot', 'السعر', 2], ['call_wall', 'جدار الكول', 0], ['put_wall', 'جدار البوت', 0], ['magnet', 'المغناطيس', 0], ['max_pain', 'Max Pain', 0], ['sim_flip', 'انقلاب الجاما', 0], ['straddle', 'الحركة المتوقعة ±', 1], ['total_gex_b', 'الجاما الكلية (B)', 2, sign], ['regime', 'الجاما', 's'], ['pc_oi', 'بوت/كول مفتوح', 2], ['pc_vol', 'بوت/كول حجم', 2], ['net_dex_b', 'دلتا المراكز (B)', 2, sign], ['call_vol', 'حجم الكول', 0], ['put_vol', 'حجم البوت', 0]],
+    strikes: [['strike', 'السترايك', 0], ['dist', 'البعد', 1, sign], ['call_oi', 'كول مفتوح', 0], ['put_oi', 'بوت مفتوح', 0], ['call_vol', 'كول حجم', 0], ['put_vol', 'بوت حجم', 0], ['call_gex', 'GEX كول (M$)', 1], ['put_gex', 'GEX بوت (M$)', 1], ['net_gex', 'صافي GEX (M$)', 1, sign], ['net_dex', 'صافي الدلتا (M$)', 1, sign], ['vol_dex', 'دلتا الحجم (M$)', 1, sign]],
+    contracts: [['typeAr', 'النوع', 's'], ['strike', 'السترايك', 0], ['dist', 'البعد', 1, sign], ['bid', 'Bid', 2], ['ask', 'Ask', 2], ['mid', 'Mid', 2], ['iv', 'IV%', 1], ['delta', 'دلتا', 3], ['gamma', 'جاما', 5], ['theta', 'ثيتا', 2], ['vega', 'فيجا', 2], ['oi', 'مفتوح', 0], ['volume', 'الحجم', 0], ['vol_oi', 'حجم÷مفتوح', 2], ['gex_m', 'GEX (M$)', 2, sign], ['premium_k', 'بريميوم (ألف$)', 1]],
+  };
+  COLS.unusual = [['exp', 'الانتهاء', 's']].concat(COLS.contracts);
+  const spotOf = (e) => (D.levels.find((r) => r.exp === e) || D.levels[0] || {}).spot || 0;
+  function rows() {
+    const L = D.levels || [];
+    if (S.t === 'levels') return L;
+    const sp = spotOf(S.exp), band = sp * S.near / 100;
+    if (S.t === 'strikes') return (D.strikes || []).filter((r) => r.exp === S.exp && Math.abs(r.strike - sp) <= band && (!S.q || String(r.strike).startsWith(S.q))).map((r) => ({...r, dist: r.strike - sp}));
+    const base = (D.contracts || []).map((r) => ({...r, typeAr: r.type === 'Call' ? 'كول' : 'بوت'}));
+    if (S.t === 'contracts') return base.filter((r) => r.exp === S.exp && (!S.type || r.type === S.type) && Math.abs(r.strike - sp) <= band && (!S.q || String(r.strike).startsWith(S.q)));
+    return base.filter((r) => r.oi < r.volume && r.volume >= 500 && r.premium_k >= 100 && (!S.type || r.type === S.type) && (!S.q || String(r.strike).startsWith(S.q))).map((r) => ({...r, dist: r.strike - spotOf(r.exp)}));
+  }
+  function sorted() {
+    const R = rows().slice();
+    let k = S.sk, d = S.sd;
+    if (!k) { k = S.t === 'unusual' ? 'premium_k' : S.t === 'levels' ? null : 'strike'; d = S.t === 'unusual' ? -1 : 1; }
+    if (k) R.sort((a, b) => { const x = a[k], y = b[k]; return (typeof x === 'string' ? String(x).localeCompare(String(y)) : (x ?? -Infinity) - (y ?? -Infinity)) * d; });
+    return R;
+  }
+  function cell(r, [k, , dp, cls]) {
+    const v = r[k];
+    let c = cls ? cls(v) : '';
+    if (k === 'typeAr') c = r.type === 'Call' ? 'c' : 'p';
+    return `<td class="${c}">${esc(dp === 's' ? v : n(v, dp))}</td>`;
+  }
+  function render() {
+    const C = COLS[S.t];
+    $('fExpL').hidden = S.t === 'levels' || S.t === 'unusual';
+    $('fTypeL').hidden = S.t === 'levels' || S.t === 'strikes';
+    $('fNearL').hidden = S.t === 'levels' || S.t === 'unusual';
+    $('fQL').hidden = S.t === 'levels';
+    $('dtHead').innerHTML = '<tr>' + C.map(([k, h]) => `<th data-k="${k}"${S.sk === k ? ` aria-sort="${S.sd > 0 ? 'ascending' : 'descending'}"` : ''}>${esc(h)}</th>`).join('') + '</tr>';
+    const R = sorted();
+    $('dtBody').innerHTML = R.slice(0, S.lim).map((r) => '<tr>' + C.map((c) => cell(r, c)).join('') + '</tr>').join('') || `<tr><td colspan="${C.length}">ما فيه بيانات بهالفلتر.</td></tr>`;
+    $('dtMore').hidden = R.length <= S.lim;
+    $('dtNote').textContent = R.length ? `${R.length.toLocaleString('en-US')} صف` + (R.length > S.lim ? `، معروض أول ${S.lim}` : '') : '';
+    if (S.t === 'unusual') $('dtNote').textContent += ' · حجم اليوم أكبر من المفتوح، و500 عقد أو أكثر، وبريميوم 100 ألف$ أو أكثر.';
+  }
+  function csv() {
+    const C = COLS[S.t], q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    return '\ufeff' + [C.map((c) => q(c[1])).join(',')].concat(sorted().map((r) => C.map(([k]) => q(r[k])).join(','))).join('\n');
+  }
+  document.querySelectorAll('#data .tabs button').forEach((b) => b.addEventListener('click', () => {
+    S.t = b.dataset.t; S.sk = null; S.lim = 150;
+    document.querySelectorAll('#data .tabs button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    render();
+  }));
+  $('dtHead').addEventListener('click', (e) => { const th = e.target.closest('th'); if (!th) return; const k = th.dataset.k; if (S.sk === k) S.sd = -S.sd; else { S.sk = k; S.sd = -1; } render(); });
+  $('fExp').addEventListener('change', (e) => { S.exp = e.target.value; render(); });
+  $('fType').addEventListener('change', (e) => { S.type = e.target.value; render(); });
+  $('fNear').addEventListener('change', (e) => { S.near = +e.target.value; render(); });
+  $('fQ').addEventListener('input', (e) => { S.q = e.target.value.trim(); render(); });
+  $('dtMore').addEventListener('click', () => { S.lim += 300; render(); });
+  $('dtCsv').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv()], {type: 'text/csv;charset=utf-8'}));
+    a.download = `spax-${S.t}-${(D.stamp || '').replace(/[: ]/g, '-')}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  $('dtCopy').addEventListener('click', async () => {
+    const C = COLS[S.t];
+    const txt = [C.map((c) => c[1]).join('\t')].concat(sorted().map((r) => C.map(([k]) => r[k] ?? '').join('\t'))).join('\n');
+    try { await navigator.clipboard.writeText(txt); $('dtCopy').textContent = '✓ انسخ'; } catch (e) { $('dtCopy').textContent = 'ما قدرت أنسخ'; }
+    setTimeout(() => ($('dtCopy').textContent = '📋 نسخ الجدول'), 2000);
+  });
+  (async () => {
+    try {
+      const base = window.SPAX_DATA || 'data/';
+      const get = async (f) => { const r = await fetch(base + f + '.json?t=' + Date.now(), {cache: 'no-store'}); if (!r.ok) throw new Error(f); return r.json(); };
+      const [lv, st, ct] = await Promise.all(['levels', 'strikes', 'contracts'].map(get));
+      D.levels = lv.rows; D.strikes = st.rows; D.contracts = ct.rows;
+      D.stamp = ((lv.meta || []).find((m) => m.label === 'وقت اللقطة (نيويورك)') || {}).value || '';
+      S.exp = D.levels[0]?.exp || '';
+      $('fExp').innerHTML = D.levels.map((r, i) => `<option value="${esc(r.exp)}">${esc(r.exp)}${i ? '' : ' (الأقرب)'}</option>`).join('');
+      $('dtStamp').textContent = 'لقطة ' + D.stamp + ' نيويورك · ' + D.contracts.length.toLocaleString('en-US') + ' عقد لأقرب ' + D.levels.length + ' انتهاءات.';
+      render();
+    } catch (e) { $('dtStamp').textContent = 'تعذّر تحميل البيانات.'; }
+  })();
+}
+</script>
 
 <section class="band" id="how">
   <div class="wrap">
