@@ -1232,7 +1232,7 @@ $('#poForm').addEventListener('submit', async (e) => {
       const j = JSON.parse(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')));
       const c = j.table.rows[0].c;
       const px = +c[3].v, chg = c[4] && c[4].v != null ? +c[4].v : null;
-      last = {recv: Date.parse(c[0].v), sym: c[2] && c[2].v, px};
+      last = {recv: Date.parse(c[0].v), sym: c[2] && c[2].v, px, chg};
       $('pxV').textContent = f(px);
       $('pxC').textContent = chg == null ? '' : (chg >= 0 ? '+' : '') + f(chg, 2) + '%';
       $('pxC').style.color = chg >= 0 ? '#4cc58f' : '#f06a74';
@@ -1241,10 +1241,28 @@ $('#poForm').addEventListener('submit', async (e) => {
         const d = (k, n) => L[k] ? n + ' ' + f(L[k], 0) + ' (' + (L[k] - px >= 0 ? '+' : '') + f(L[k] - px) + ')' : '';
         $('pxD').textContent = [d('call_wall', 'جدار الكول'), d('magnet', 'المغناطيس'), d('put_wall', 'جدار البوت')].filter(Boolean).join(' · ');
       }
-      show();
+      show(); hero();
     } catch (e) { $('pxT').textContent = 'تعذّر جلب السعر'; }
   };
-  tick(); setInterval(tick, 20000); setInterval(show, 5000);
+  // نحط السعر الحي مكان «سعر SPX وقت اللقطة»
+  const hero = () => {
+    if (!last) return;
+    const box = document.querySelector('.dk-price'); if (!box) return;
+    const lab = box.querySelector('small'), p = $('dkPrice'), c = $('dkChg');
+    if (lab) lab.textContent = 'السعر الحي · ' + (last.sym || 'SPX500');
+    if (p) p.textContent = f(last.px, 1);
+    if (c) {
+      const ago = Math.round((Date.now() - last.recv) / 1000);
+      const t = ago < 90 ? 'قبل ' + ago + ' ث' : 'قبل ' + Math.round(ago / 60) + ' د';
+      c.innerHTML = '';
+      const s = document.createElement('span');
+      s.style.color = last.chg >= 0 ? '#4cc58f' : '#f06a74';
+      s.textContent = last.chg == null ? '' : (last.chg >= 0 ? '+' : '') + f(last.chg, 2) + '% ';
+      c.append(s, document.createTextNode('· ' + t));
+    }
+  };
+  window.addEventListener('spaxdata', () => setTimeout(hero, 0));
+  tick(); setInterval(tick, 20000); setInterval(() => { show(); hero(); }, 5000);
 }
 </script>
 <script>
