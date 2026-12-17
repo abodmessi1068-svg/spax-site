@@ -1200,8 +1200,8 @@ $('#poForm').addEventListener('submit', async (e) => {
 })();
 }
 </script>
-<script src="analysis.js?v=1797547406"></script>
-<script src="desk.js?v=1797547406"></script>
+<script src="analysis.js?v=1797547773"></script>
+<script src="desk.js?v=1797547773"></script>
 </body>
 </html>
 
@@ -1295,8 +1295,46 @@ $('#poForm').addEventListener('submit', async (e) => {
       if (basis != null) { const e = document.createElement('div'); e.style.cssText = 'font-size:12px;opacity:.8;margin-top:2px'; e.textContent = '≈ SPX ' + f(last.px + basis) + ' (تقديري: الفرق ' + (basis >= 0 ? '+' : '') + f(basis) + ' من لقطة ' + basisAt.slice(11) + ')'; c.append(e); }
     }
   };
+  // ── وين رايح السعر: تغيّر آخر 5/15/60 دقيقة + خط صغير + أقرب مستوى فوق وتحت ──
+  let hist = [];
+  const loadHist = async () => {
+    try {
+      const rows = await rowsOf('select A,E where A is not null order by A desc limit 90');
+      hist = rows.map((c) => ({t: Date.parse(V(c[0])), p: N(c[1])})).filter((r) => r.p != null && !isNaN(r.t)).reverse();
+      trend();
+    } catch (e) {}
+  };
+  const trend = () => {
+    const box = document.querySelector('.dk-price'); if (!box || !hist.length || !last) return;
+    let el = document.getElementById('dkTrend');
+    if (!el) { el = document.createElement('div'); el.id = 'dkTrend'; el.style.cssText = 'margin-top:8px;font-size:12.5px;line-height:1.7'; box.appendChild(el); }
+    const now = hist[hist.length - 1];
+    const ago = (m) => { const tt = now.t - m * 60000; let b = null; hist.forEach((r) => { if (r.t <= tt + 30000) b = r; }); return b; };
+    const ch = (m) => { const b = ago(m); if (!b) return ''; const d = now.p - b.p, c = Math.abs(d) < 0.5 ? '#9ab' : d > 0 ? '#4cc58f' : '#f06a74'; return `<span style="color:${c};white-space:nowrap">${d > 0.4 ? '▲' : d < -0.4 ? '▼' : '•'} ${m}د ${d >= 0 ? '+' : ''}${f(d)}</span>`; };
+    // خط صغير لآخر ساعة
+    const pts = hist.filter((r) => r.t >= now.t - 60 * 60000), W = 180, H = 34;
+    let svg = '';
+    if (pts.length > 2) {
+      const lo = Math.min(...pts.map((r) => r.p)), hi = Math.max(...pts.map((r) => r.p)), sp = Math.max(hi - lo, 1), t0 = pts[0].t, ts = Math.max(now.t - t0, 1);
+      const d = pts.map((r, i) => (i ? 'L' : 'M') + ((r.t - t0) / ts * (W - 4) + 2).toFixed(1) + ' ' + (H - 3 - (r.p - lo) / sp * (H - 6)).toFixed(1)).join(' ');
+      const col = now.p >= pts[0].p ? '#4cc58f' : '#f06a74';
+      svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;margin:4px 0" aria-label="حركة السعر آخر ساعة"><path d="${d}" fill="none" stroke="${col}" stroke-width="1.8"/><circle cx="${W - 2}" cy="${(H - 3 - (now.p - lo) / sp * (H - 6)).toFixed(1)}" r="2.6" fill="${col}"/></svg><div style="opacity:.7;font-size:11px">آخر ساعة: من ${f(lo)} إلى ${f(hi)}</div>`;
+    }
+    // أقرب مستوى فوق وتحت (على SPX التقديري)
+    let near = '';
+    const D = window.SPAX && window.SPAX.D, L = D && D.levels && D.levels[0];
+    if (L && basis != null) {
+      const S = last.px + basis;
+      const lv = [['جدار الكول', L.call_wall], ['جدار البوت', L.put_wall], ['المغناطيس', L.magnet], ['انقلاب الجاما', L.sim_flip], ['Max Pain', L.max_pain], ['أعلى المتوقع', L.straddle ? L.spot + L.straddle : null], ['أدنى المتوقع', L.straddle ? L.spot - L.straddle : null]].filter((x) => x[1] != null);
+      const up = lv.filter((x) => x[1] > S).sort((a, b) => a[1] - b[1])[0], dn = lv.filter((x) => x[1] < S).sort((a, b) => b[1] - a[1])[0];
+      near = `<div>⬆️ فوقه: ${up ? up[0] + ' ' + f(up[1], 0) + ' <b>(+' + f(up[1] - S) + ')</b>' : '—'}</div><div>⬇️ تحته: ${dn ? dn[0] + ' ' + f(dn[1], 0) + ' <b>(−' + f(S - dn[1]) + ')</b>' : '—'}</div>`;
+    }
+    el.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap">${ch(5)}${ch(15)}${ch(60)}</div>${svg}${near}`;
+  };
+  setInterval(loadHist, 60000); loadHist();
   window.spaxHero = hero;
-  window.addEventListener('spaxdata', () => { setTimeout(hero, 0); calcBasis(); });
+  window.addEventListener('spaxdata', () => { setTimeout(() => { hero(); trend(); }, 0); calcBasis(); });
+  window.addEventListener('spaxlive', () => setTimeout(trend, 0));
   tick(); setInterval(tick, 20000); setInterval(() => { show(); hero(); }, 5000); setInterval(calcBasis, 60000);
 }
 </script>
