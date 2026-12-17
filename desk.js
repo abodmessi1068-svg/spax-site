@@ -87,7 +87,7 @@ function liveBias(lL, LV) {
   if (lL.call_wall != null && s > lL.call_wall + 1) add(1, 'فوق جدار الكول (' + num(lL.call_wall) + ')');
   else if (lL.put_wall != null && s < lL.put_wall - 1) add(-1, 'تحت جدار البوت (' + num(lL.put_wall) + ')');
   if (LV.sc != null) add(LV.sc >= 2 ? 1 : LV.sc <= -2 ? -1 : 0, 'شارتك ' + (LV.sym || '') + ': ' + (LV.dec || '') + ' (' + (LV.sc > 0 ? '+' : '') + LV.sc + ' من 11)');
-  if (LV.wd != null) add(LV.wd >= 60 ? 1 : LV.wd <= 40 ? -1 : 0, 'تدفق الحيتان (SPY) ' + num(LV.wd, 0) + '% شراء');
+  if (LV.wd != null) add(LV.wd >= 60 ? 1 : LV.wd <= 40 ? -1 : 0, 'تدفق الحيتان (حجم '+(LV.sym||'الشارت')+') ' + num(LV.wd, 0) + '% شراء');
   const atWall = [lL.call_wall, lL.put_wall].some((w) => w != null && Math.abs(s - w) <= 3);
   if (atWall && Math.abs(b.sc) < 3) { b.res = 'متردد: السعر يختبر جدار'; b.cls = 'm'; }
   else if (b.sc >= 2) { b.res = 'ميل كول'; b.cls = 'c'; }
