@@ -54,7 +54,7 @@ function drawMap(l, lv) {
     const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LV.px))), ys = y(l.spot);
     let by = yv; if (Math.abs(by - ys) < 22) by = ys + (yv <= ys ? -22 : 22);
     const arrow = LV.px > hi ? '▲ ' : LV.px < lo ? '▼ ' : '';
-    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2"/><rect x="0" y="${by - 10}" width="${ax - 2}" height="20" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(arrow + num(LV.px))}</text><text x="${ax + 6}" y="${yv - 5}" font-size="10" font-weight="700" fill="${cl}">السعر الحي</text>`;
+    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2"/><rect x="0" y="${by - 10}" width="${ax - 2}" height="20" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(arrow + num(LV.px))}</text><title>السعر الحي ${esc(num(LV.px, 1))}</title>`;
   }
   o += `<rect id="dkHov" x="${ax}" y="0" width="${W - ax}" height="${H}" fill="transparent"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="خريطة السيولة والمستويات حول السعر">${o}</svg>`;
@@ -97,7 +97,7 @@ function render() {
   } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
-  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)`;
+  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? ' · الخط السماوي = السعر الحي، الأبيض المتقطع = سعر اللقطة' : '');
   drawMap(l, lv);
   $('#dkRng').textContent = l.straddle ? num(l.spot - l.straddle, 1) + ' – ' + num(l.spot + l.straddle, 1) : '—';
   $('#dkEm').textContent = '±' + num(l.straddle, 1);
