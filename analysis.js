@@ -176,6 +176,13 @@ let rz = null; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() =
     const meta = (lv.meta || []).reduce((o, m) => (o[m.label] = m.value, o), {});
     var tvTxt = {line: '', code: ''};
     D = {levels: lv.rows, strikes: st.rows, contracts: ct.rows, profile: pr.rows, stamp: meta['وقت اللقطة (نيويورك)'] || ''};
+    // الانتهاء اللي خلص (بعد 4:15 العصر نيويورك يوم انتهائه) ما نعرضه: نبدأ من العقد الجاي
+    try {
+      const ny = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).reduce((o, p) => (o[p.type] = p.value, o), {});
+      const today = `${ny.year}-${ny.month}-${ny.day}`, hm = `${ny.hour}:${ny.minute}`;
+      const live = D.levels.filter((r) => r.exp > today || (r.exp === today && hm < '16:15'));
+      if (live.length && live.length < D.levels.length) { D.expired = D.levels.filter((r) => !live.includes(r)).map((r) => r.exp); D.levels = live; }
+    } catch (e) {}
     S.exp = D.levels[0].exp;
     $('#aExp').innerHTML = D.levels.map((r, i) => `<option value="${esc(r.exp)}">${esc(r.exp)}${i ? '' : ' (الأقرب)'}</option>`).join('');
     $('#aStamp').textContent = 'لقطة Cboe المتأخرة ~15 دقيقة، وقتها ' + D.stamp + ' نيويورك. ' + D.contracts.length + ' عقد ضمن ±5% لأقرب ' + D.levels.length + ' انتهاءات.';
