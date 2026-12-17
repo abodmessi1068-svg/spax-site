@@ -763,19 +763,24 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
     try { mcp = window.claude ? await claude.use('mcp') : null; } catch (e) { mcp = null; }
     try { sample = window.claude ? await claude.use('sample') : null; } catch (e) { sample = null; }
     if (!mcp) { status('هذي الصفحة تشتغل لما تفتح سباكس داخل Claude وأنت مسجّل دخول.', 'off'); return; }
-    if (stopW) { try { stopW(); } catch (e) {} }
-    try {
-      const h = mcp.watchTool('Google Sheets', 'get_values', { spreadsheetId: SHEET, range: RANGE }, ev => {
-        if (ev && ev.type === 'data') { rows = toRows(findValues(ev.result && ev.result.payload !== undefined ? ev.result.payload : ev.result)); render(); }
-        else if (ev && ev.type === 'error') onErr(ev.error || ev);
-      }, { refetchInterval: 60000 });
-      stopW = typeof h === 'function' ? h : (h && h.unsubscribe ? () => h.unsubscribe() : null);
-    } catch (e) { onErr(e); }
+    if (stopW) clearInterval(stopW);
+    try { await loadRows(); } catch (e) { onErr(e); }
+    stopW = setInterval(() => { loadRows().catch(onErr); }, 60000);
+  }
+  // يقرأ آخر 400 صف بس (الجدول يكبر كل يوم)
+  let HEAD = null;
+  async function loadRows() {
+    const call = async (range) => { const r = await mcp.callTool('Google Sheets', 'get_values', { spreadsheetId: SHEET, range }); return findValues(r && r.payload !== undefined ? r.payload : r) || []; };
+    if (!HEAD) HEAD = (await call('Sheet1!A1:AA1'))[0] || [];
+    const n = (await call('Sheet1!A:A')).length;
+    const from = Math.max(2, n - 400);
+    const body = n >= 2 ? await call('Sheet1!A' + from + ':AA' + n) : [];
+    rows = toRows([HEAD].concat(body)); render();
   }
   $('lvRefresh').addEventListener('click', async () => {
     if (!mcp) return start();
     status('يحدّث…', 'old');
-    try { const r = await mcp.callTool('Google Sheets', 'get_values', { spreadsheetId: SHEET, range: RANGE }); rows = toRows(findValues(r && r.payload !== undefined ? r.payload : r)); render(); } catch (e) { onErr(e); }
+    try { await loadRows(); } catch (e) { onErr(e); }
   });
   $('lvAi').addEventListener('click', async () => {
     if (!sample || !rows.length) return;
