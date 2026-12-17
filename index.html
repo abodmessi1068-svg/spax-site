@@ -1200,7 +1200,48 @@ $('#poForm').addEventListener('submit', async (e) => {
 </body>
 </html>
 
-<div id="liveBar" style="position:fixed;bottom:10px;inset-inline-start:10px;z-index:99;background:#111;color:#eee;border:1px solid #333;border-radius:10px;padding:6px 10px;font-size:13px">⏱️ يتحدث تلقائياً كل ٥ دقايق وقت السوق · <span id="liveT">…</span></div>
+<div id="pxBar" style="position:fixed;top:0;inset-inline:0;z-index:100;background:#0b1620;color:#eef;border-bottom:1px solid #24323f;padding:6px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-variant-numeric:tabular-nums">
+  <b>السعر الحي</b><span id="pxV" style="font-size:18px;font-weight:700">…</span><span id="pxC"></span>
+  <span id="pxD" style="color:#9ab"></span><span id="pxT" style="color:#9ab;font-size:12px"></span>
+</div>
+<div style="height:38px"></div>
+<div id="liveBar" style="position:fixed;bottom:10px;inset-inline-start:10px;z-index:99;background:#111;color:#eee;border:1px solid #333;border-radius:10px;padding:6px 10px;font-size:13px">⏱️ بيانات الأوبشن تتحدث كل ٥ دقايق وقت السوق · <span id="liveT">…</span></div>
+<script>
+{
+  const SHEET = '13a9k7B5y_1nDmlgJaYqSJIqaIabAFt6EUOIyYASbxlI';
+  const Q = encodeURIComponent('select A,B,C,E,F where A is not null order by A desc limit 1');
+  const URL_ = 'https://docs.google.com/spreadsheets/d/' + SHEET + '/gviz/tq?tqx=out:json&sheet=Sheet1&tq=' + Q;
+  const $ = (i) => document.getElementById(i);
+  const f = (v, d = 1) => (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+  let last = null;
+  const show = () => {
+    if (!last) return;
+    const ago = Math.round((Date.now() - last.recv) / 1000);
+    $('pxT').textContent = (last.sym || '') + ' · ' + (ago < 90 ? 'قبل ' + ago + ' ثانية' : 'قبل ' + Math.round(ago / 60) + ' دقيقة');
+    $('pxT').style.color = ago > 600 ? '#f06a74' : '#9ab';
+  };
+  const tick = async () => {
+    try {
+      const r = await fetch(URL_ + '&t=' + Date.now(), {cache: 'no-store'});
+      const s = await r.text();
+      const j = JSON.parse(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')));
+      const c = j.table.rows[0].c;
+      const px = +c[3].v, chg = c[4] && c[4].v != null ? +c[4].v : null;
+      last = {recv: Date.parse(c[0].v), sym: c[2] && c[2].v, px};
+      $('pxV').textContent = f(px);
+      $('pxC').textContent = chg == null ? '' : (chg >= 0 ? '+' : '') + f(chg, 2) + '%';
+      $('pxC').style.color = chg >= 0 ? '#4cc58f' : '#f06a74';
+      const L = window.SPAX && window.SPAX.D && window.SPAX.D.levels && window.SPAX.D.levels[0];
+      if (L) {
+        const d = (k, n) => L[k] ? n + ' ' + f(L[k], 0) + ' (' + (L[k] - px >= 0 ? '+' : '') + f(L[k] - px) + ')' : '';
+        $('pxD').textContent = [d('call_wall', 'جدار الكول'), d('magnet', 'المغناطيس'), d('put_wall', 'جدار البوت')].filter(Boolean).join(' · ');
+      }
+      show();
+    } catch (e) { $('pxT').textContent = 'تعذّر جلب السعر'; }
+  };
+  tick(); setInterval(tick, 20000); setInterval(show, 5000);
+}
+</script>
 <script>
 {
   const K = 'spaxScroll';
