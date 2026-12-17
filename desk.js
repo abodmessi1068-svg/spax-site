@@ -148,7 +148,7 @@ function render() {
   $('#dkDown').innerHTML = li(dn); $('#dkUp').innerHTML = li(upw);
   $('#dkNeu').innerHTML = li(nu.concat(inEM ? ['النطاق المتوقع: ' + num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1)] : []));
   // السيناريوهات
-  const above = lv.filter((x) => x.p > l.spot + 0.5 && x.kind !== 'day').sort((a, c) => a.p - c.p), below = lv.filter((x) => x.p < l.spot - 0.5 && x.kind !== 'day').sort((a, c) => c.p - a.p);
+  const above = lv.filter((x) => x.p > l.spot && x.kind !== 'day').sort((a, c) => a.p - c.p), below = lv.filter((x) => x.p < l.spot && x.kind !== 'day').sort((a, c) => c.p - a.p);
   const sc = (cls, title, trg, tg, cond) => `<div class="dk-box ${cls}"><span class="${cls === 'g' ? 'dk-g' : 'dk-r'}">${title}</span><b>${trg ? esc(num(trg.p, trg.p % 1 ? 1 : 0)) : '—'}</b><small class="dk-mut">${trg ? esc(cond + ' ' + trg.name) : 'ما فيه مستوى'}</small><div class="t">${tg.map((x) => `<span>${esc(num(x.p, x.p % 1 ? 1 : 0))}</span>`).join('')}</div><small class="dk-mut">${tg.length ? 'الأهداف' : ''}</small></div>`;
   $('#dkScen').innerHTML = sc('g', 'سيناريو الصعود', above[0], above.slice(1, 3), 'ثبات فوق') + sc('r', 'سيناريو الهبوط', below[0], below.slice(1, 3), 'كسر تحت');
 }
