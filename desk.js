@@ -24,7 +24,9 @@ const kindColor = (k) => ({res: C.r, sup: C.g, mag: C.y, mp: C.p, flip: C.o, em:
 /* ---------- خريطة السيولة ---------- */
 function drawMap(l, lv) {
   const box = $('#dkMap'), W = box.clientWidth, H = box.clientHeight; if (!W) return;
-  const lo = l.spot * (1 - St.range), hi = l.spot * (1 + St.range), ax = 58;
+  const LV = window.SPAX_LIVE, LIVE = LV && LV.fresh && LV.spx != null ? LV.spx : null;
+  const ctr = LIVE != null ? LIVE : l.spot;   // الخريطة تتوسّط السعر الحي إذا موجود
+  const lo = ctr * (1 - St.range), hi = ctr * (1 + St.range), ax = 58;
   const y = (v) => 10 + (H - 20) * (hi - v) / (hi - lo);
   const rows = A.D.strikes.filter((r) => r.exp === l.exp && r.strike >= lo && r.strike <= hi);
   const val = (r) => St.mode === 'vol' ? [r.call_vol, r.put_vol] : [r.call_oi, r.put_oi];
@@ -48,13 +50,11 @@ function drawMap(l, lv) {
       o += `<rect x="${ax + 6}" y="${ly - 9}" width="${w}" height="18" rx="9" fill="#0a0e16" stroke="${c}" stroke-opacity=".8"/><text x="${ax + 6 + w / 2}" y="${ly + 4}" text-anchor="middle" font-size="11" fill="${c}" direction="rtl">${esc(txt)}</text>`;
     });
   }
-  o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="0" y="${y(l.spot) - 10}" width="${ax - 2}" height="20" rx="4" fill="#fff"/><text x="${(ax - 2) / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
-  const LV = window.SPAX_LIVE;
-  if (LV && LV.spx != null && LV.fresh) {   // خط السعر الحي (SPX تقديري = SPX500 + الفرق) فوق خط اللقطة
-    const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LV.spx))), ys = y(l.spot);
-    let by = yv; if (Math.abs(by - ys) < 22) by = ys + (yv <= ys ? -22 : 22);
-    const arrow = LV.spx > hi ? '▲ ' : LV.spx < lo ? '▼ ' : '';
-    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2"/><rect x="0" y="${by - 10}" width="${ax - 2}" height="20" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(arrow + num(LV.spx))}</text><title>السعر الحي ≈ SPX ${esc(num(LV.spx, 1))}</title>`;
+  if (LIVE == null) o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="0" y="${y(l.spot) - 10}" width="${ax - 2}" height="20" rx="4" fill="#fff"/><text x="${(ax - 2) / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
+  else o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 4"/>`;
+  if (LIVE != null) {   // خط السعر الحي (SPX تقديري = SPX500 + الفرق)
+    const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LIVE)));
+    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2.5"/><rect x="0" y="${yv - 11}" width="${ax - 2}" height="22" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${yv + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#000">${esc(num(LIVE))}</text><title>السعر الحي ≈ SPX ${esc(num(LIVE, 1))}</title>`;
   }
   o += `<rect id="dkHov" x="${ax}" y="0" width="${W - ax}" height="${H}" fill="transparent"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="خريطة السيولة والمستويات حول السعر">${o}</svg>`;
@@ -122,7 +122,7 @@ function render() {
   } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
-  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? ' · الخط السماوي = السعر الحي، الأبيض المتقطع = سعر اللقطة' : '');
+  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? ' · الخط السماوي = السعر الحي (≈ SPX)، الخط الباهت = سعر آخر لقطة' : '');
   drawMap(l0, lv);
   $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
   $('#dkEm').textContent = '±' + num(l.straddle, 1);
