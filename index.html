@@ -92,6 +92,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
 .dk-sc b{display:block;font-size:28px;line-height:1.2}.dk-sc .t{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px}
 .dk-sc .t span{background:#0005;border-radius:6px;padding:2px 8px;font-size:12px}
 .dk-tbl{width:100%;border-collapse:collapse;font-size:13px}.dk-tbl th,.dk-tbl td{padding:7px 8px;border-bottom:1px solid var(--dl);text-align:start;white-space:nowrap}
+.dk-pick{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:900px){.dk-pick{grid-template-columns:1fr}}.dk-pick h4{margin:0 0 6px;font-size:14px}.dk-pick tr.hl td{background:rgba(255,255,255,.04)}.dk-pick .ok{color:#1fd18b}.dk-pick .wr{color:#f5c542}
 .dk-tbl th{color:var(--dm);font-weight:500}.dk-scroll{overflow:auto;max-height:290px}
 .dk-bottom{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.9fr);gap:14px}
 .dk-qt{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
@@ -160,6 +161,16 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
               <label class="dk-tg"><input type="checkbox" id="dkShowEM" checked>الحركة المتوقعة</label>
               <label class="dk-tg"><input type="checkbox" id="dkShowLv" checked>المستويات</label>
             </div>
+          </section>
+
+          <section class="dk-card" id="dkPickCard">
+            <h3><span>🎯 مرشّح عقود اليوم</span><span class="dk-mut" style="font-size:12px" id="dkPickSub"></span></h3>
+            <div class="dk-tools" style="margin:0 0 8px">
+              <span class="dk-mut">الدلتا:</span>
+              <span id="dkPickD"><button type="button" data-d="0.15">0.15</button> <button type="button" data-d="0.3" aria-pressed="true">0.30</button> <button type="button" data-d="0.5">0.50</button></span>
+            </div>
+            <div class="dk-pick" id="dkPick"></div>
+            <p class="dk-note" id="dkPickNote"></p>
           </section>
 
           <section class="dk-stats">
@@ -1200,8 +1211,8 @@ $('#poForm').addEventListener('submit', async (e) => {
 })();
 }
 </script>
-<script src="analysis.js?v=1797553722"></script>
-<script src="desk.js?v=1797553722"></script>
+<script src="analysis.js?v=1797554933"></script>
+<script src="desk.js?v=1797554933"></script>
 </body>
 </html>
 

@@ -4,7 +4,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':
 const num = (v, d = 0) => (v == null || v === '' || isNaN(+v)) ? '—' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
 const K = (v) => { const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v)); };
 const C = {r: '#ff3b5c', g: '#1fd18b', y: '#f5c542', o: '#ff8a3d', b: '#3d8bff', p: '#b57bff', m: '#8f9bb0', w: '#e9eef5'};
-const St = {i: 0, range: 0.005, mode: 'vol'};
+const St = {i: 0, range: 0.005, mode: 'vol', pd: 0.3};
 let A = null;
 
 /* ---------- المستويات المهمة ---------- */
@@ -96,6 +96,31 @@ function liveBias(lL, LV) {
   b.live = true;
   return b;
 }
+function drawPicks(l0, l, b) {
+  const D = A.D, px = l.spot, T = +St.pd;
+  const rows = D.contracts.filter((r) => r.exp === l0.exp && r.bid > 0 && r.ask > 0 && Math.abs(r.delta) >= 0.03 && Math.abs(r.delta) <= 0.97);
+  const emLo = l0.spot - l0.straddle, emHi = l0.spot + l0.straddle;
+  const side = (ty) => {
+    const c = rows.filter((r) => r.type === ty).sort((x, y) => Math.abs(Math.abs(x.delta) - T) - Math.abs(Math.abs(y.delta) - T)).slice(0, 3).sort((x, y) => x.strike - y.strike);
+    const best = c.slice().sort((x, y) => Math.abs(Math.abs(x.delta) - T) - Math.abs(Math.abs(y.delta) - T))[0];
+    const call = ty === 'Call';
+    const body = c.map((r) => {
+      const be = call ? r.strike + r.mid : r.strike - r.mid;
+      const need = call ? be - px : px - be;
+      const wall = call ? l0.call_wall : l0.put_wall;
+      const pastWall = call ? be > wall : be < wall;
+      const inEM = be >= emLo && be <= emHi;
+      const note = pastWall ? `<span class="wr">التعادل ${call ? 'فوق جدار الكول' : 'تحت جدار البوت'}</span>` : `<span class="ok">التعادل ${call ? 'قبل جدار الكول' : 'قبل جدار البوت'}</span>`;
+      return `<tr class="${r === best ? 'hl' : ''}"><td><b>${esc(num(r.strike))}</b></td><td>${esc(num(Math.abs(r.delta), 2))}</td><td>${esc(num(r.mid, 2))}<br><span class="dk-mut" style="font-size:11px">${esc(num(r.bid, 2))} / ${esc(num(r.ask, 2))}</span></td><td>${esc(num(be, 1))}<br><span class="dk-mut" style="font-size:11px" dir="ltr">${need > 0 ? '+' : ''}${esc(num(need, 1))} نقطة</span></td><td>${esc(num(r.theta, 2))}</td><td>${esc(num(r.oi))}<br><span class="dk-mut" style="font-size:11px">${esc(num(r.volume))}</span></td><td style="white-space:normal;min-width:120px;font-size:12px">${note}${inEM ? '' : '<br><span class="wr">خارج الحركة المتوقعة</span>'}</td></tr>`;
+    }).join('');
+    const withBias = (call && b.cls === 'c') || (!call && b.cls === 'p');
+    return `<div><h4 style="color:${call ? C.g : C.r}">${call ? 'كول ▲' : 'بوت ▼'}${withBias ? ' <span class="dk-mut" style="font-size:12px">· مع الميل الحالي</span>' : ''}</h4>` +
+      (c.length ? `<div class="dk-scroll"><table class="dk-tbl"><thead><tr><th>السترايك</th><th>الدلتا</th><th>السعر<br><span style="font-size:11px">Bid / Ask</span></th><th>التعادل<br><span style="font-size:11px">يحتاج حركة</span></th><th>ثيتا</th><th>OI<br><span style="font-size:11px">الحجم</span></th><th>ملاحظة</th></tr></thead><tbody>${body}</tbody></table></div>` : '<p class="dk-mut">ما فيه عقود بأسعار في اللقطة.</p>') + '</div>';
+  };
+  $('#dkPick').innerHTML = side('Call') + side('Put');
+  $('#dkPickSub').textContent = `لانتهاء ${l0.exp} · أقرب 3 عقود لدلتا ${T.toFixed(2)}`;
+  $('#dkPickNote').textContent = `أسعار العقود والدلتا من لقطة Cboe ${D.stamp} نيويورك (متأخرة ~15 دقيقة)، و"يحتاج حركة" محسوبة من السعر ${window.SPAX_LIVE && px !== l0.spot ? 'الحي ≈ SPX ' + num(px, 1) : num(px, 1)}. لو السعر تحرك بعد اللقطة تتغير الدلتا والأسعار. التعادل = السترايك ± السعر عند الانتهاء. قراءة للبيانات، مو توصية.`;
+}
 function render() {
   const D = A.D, l0 = D.levels[St.i] || D.levels[0], lv = keyLevels(l0), T = D.today;
   const LC = liveCtx(l0), l = LC ? LC.l : l0, b = LC ? liveBias(l, LC.LV) : A.calcBias(l0);
@@ -125,6 +150,7 @@ function render() {
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
   $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
   drawMap(l0, lv);
+  drawPicks(l0, l, b);
   $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
   $('#dkEm').textContent = '±' + num(l.straddle, 1);
   $('#dkSR').textContent = num(l.put_wall) + ' / ' + num(l.call_wall);
@@ -156,6 +182,7 @@ function render() {
 
 /* ---------- الأحداث ---------- */
 $('#dkExp').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.i = +bt.dataset.i; render(); });
+$('#dkPickD').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.pd = +bt.dataset.d; $('#dkPickD').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
 $('#dkRange').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.range = +bt.dataset.r; $('#dkRange').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
 $('#dkMode').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.mode = bt.dataset.m; $('#dkMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
 ['#dkShowBars', '#dkShowEM', '#dkShowLv'].forEach((id) => $(id).addEventListener('change', () => A && render()));
