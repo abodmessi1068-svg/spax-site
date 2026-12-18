@@ -22,67 +22,68 @@ function keyLevels(l) {
 const kindColor = (k) => ({res: C.r, sup: C.g, mag: C.y, mp: C.p, flip: C.o, em: C.b, day: C.m}[k] || C.w);
 
 /* ---------- خريطة السيولة ---------- */
-function drawMap(l, lv, side = 'C', sel = '#dkMap') {   // side: 'C' خريطة الكول، 'P' خريطة البوت
-  const box = $(sel), W = box.clientWidth, H = box.clientHeight; if (!W) return;
+function drawMap(l, lv) {   // سلّم: سعر البوت يسار · السترايك · الشارت · سعر الكول يمين
+  const box = $('#dkMap'), W = box.clientWidth, H = box.clientHeight; if (!W) return;
   const LV = window.SPAX_LIVE, LIVE = LV && LV.fresh && LV.spx != null ? LV.spx : null;
-  const ctr = LIVE != null ? LIVE : l.spot;   // الخريطة تتوسّط السعر الحي إذا موجود
-  const lo = ctr * (1 - St.range), hi = ctr * (1 + St.range), ax = 58;
+  const ctr = LIVE != null ? LIVE : l.spot;
+  const lo = ctr * (1 - St.range), hi = ctr * (1 + St.range);
+  const PW = 56, AXW = 58, CW = 56, ax = PW + AXW, Wc = W - CW;   // عمود البوت · عمود السترايك · الشارت · عمود الكول
   const y = (v) => 10 + (H - 20) * (hi - v) / (hi - lo);
   const rows = A.D.strikes.filter((r) => r.exp === l.exp && r.strike >= lo && r.strike <= hi);
-  const MS = [St.vol && {c: 'call_vol', p: 'put_vol', tag: 'حجم', op: 1}, St.oi && {c: 'call_oi', p: 'put_oi', tag: 'مفتوح', op: .45}].filter(Boolean);
+  const MS = [St.vol && {c: 'call_vol', p: 'put_vol', op: 1}, St.oi && {c: 'call_oi', p: 'put_oi', op: .45}].filter(Boolean);
   MS.forEach((m) => { m.mx = Math.max(1, ...rows.map((r) => Math.max(r[m.c] || 0, r[m.p] || 0))); });
-  const PX = {}; A.D.contracts.forEach((q) => { if (q.exp === l.exp) PX[q.type[0] + q.strike] = q.mid; });   // سعر العقد (Mid) لكل سترايك
-  const pm = (v) => v > 0 ? '$' + num(v, 2) : '—';
-  const step = rows.length > 1 ? Math.abs(y(rows[0].strike) - y(rows[1].strike)) : 10, th = Math.max(2, Math.min(20, step * 0.82)), maxL = (W - ax) * 0.42;
-  let o = `<defs><linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="${C.g}" stop-opacity=".25"/><stop offset="1" stop-color="${C.g}" stop-opacity=".9"/></linearGradient><linearGradient id="rl" x1="0" x2="1"><stop offset="0" stop-color="${C.r}" stop-opacity=".25"/><stop offset="1" stop-color="${C.r}" stop-opacity=".9"/></linearGradient></defs>`;
-  const span = hi - lo, ppp = (H - 20) / span, stp = [5, 10, 25, 50, 100, 250].find((q) => q * ppp >= 15) || 500;   // كل الأسعار (كل 5 نقاط) لو فيه مكان
-  for (let v = Math.ceil(lo / stp) * stp; v <= hi; v += stp) o += `<line x1="${ax}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1c2433"/><text x="${ax - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${C.m}">${esc(num(v))}</text>`;
-  if ($('#dkShowEM').checked && l.straddle) o += `<rect x="${ax}" y="${y(l.spot + l.straddle)}" width="${W - ax}" height="${y(l.spot - l.straddle) - y(l.spot + l.straddle)}" fill="${C.b}" fill-opacity=".08"/>`;
-  let lb = '';
-  const SDC = {k: 'c', nm: 'كول', cl: C.g, g: 'gl', kv: 'call_vol', ko: 'call_oi', t: 'C'}, SDP = {k: 'p', nm: 'بوت', cl: C.r, g: 'rl', kv: 'put_vol', ko: 'put_oi', t: 'P'};
-  const pxNow = LIVE != null ? LIVE : l.spot;   // فوق السعر: عقود الكول، تحت السعر: عقود البوت
-  const cx = (ax + W) / 2, mL = (W - ax) * 0.3;
-  if ($('#dkShowBars').checked && MS.length) rows.forEach((r) => {   // سطر لكل سترايك: الكول يمين · السترايك بالنص · البوت يسار (زي سلسلة العقود)
-    const yc = y(r.strike), n = MS.length, h = Math.max(1, th / n - 0.5);
-    MS.forEach((m, i) => {
-      const t = yc - th / 2 + i * (h + 0.5), Lc = (r[m.c] || 0) / m.mx * mL, Lp = (r[m.p] || 0) / m.mx * mL, st = (cl) => m.op < 1 ? ` stroke="${cl}" stroke-width=".8"` : '';
-      if (Lc) o += `<rect x="${W - Lc}" y="${t}" width="${Lc}" height="${h}" fill="url(#gl)" fill-opacity="${m.op}"${st(C.g)}/>`;
-      if (Lp) o += `<rect x="${ax}" y="${t}" width="${Lp}" height="${h}" fill="url(#rl)" fill-opacity="${m.op}"${st(C.r)}/>`;
-    });
-    const fs = step >= 15 ? 10.5 : 9.5, cw = fs * 0.62;
-    if (step < 11) return;
-    const side = (SD) => { const mid = PX[SD.t + r.strike], q = []; if (St.vol) q.push([`حجم ${num(r[SD.kv] || 0)}`, SD.cl, 400]); if (St.oi) q.push([num(r[SD.ko] || 0), SD.cl, 400]); q.push([mid > 0 ? `العقد ${num(mid * 100)}$` : 'العقد —', C.y, 700]); return q; };
-    const wd = (tx) => tx.length * cw + 8, sw = wd(num(r.strike)) + 10, R = side(SDC), Lf = side(SDP);
-    const xr0 = cx + sw / 2, xl0 = cx - sw / 2, wR = R.reduce((t, [tx]) => t + wd(tx), 0), wL = Lf.reduce((t, [tx]) => t + wd(tx), 0);
-    lb += `<rect x="${xl0 - wL - 4}" y="${yc - fs / 2 - 2}" width="${wL + sw + wR + 8}" height="${fs + 4}" rx="3" fill="#0b1220" fill-opacity=".85"/>`;
-    lb += `<text x="${cx}" y="${yc + fs / 2 - 1}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${C.w}">${esc(num(r.strike))}</text>`;
-    let x = xr0; R.forEach(([tx, c2, fw]) => { x += wd(tx); lb += `<text x="${x - 8}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${c2}" direction="rtl" unicode-bidi="embed">${esc(tx)}</text>`; });
-    x = xl0; Lf.forEach(([tx, c2, fw]) => { lb += `<text x="${x - 4}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${c2}" direction="rtl" unicode-bidi="embed">${esc(tx)}</text>`; x -= wd(tx); });
+  const PX = {}; A.D.contracts.forEach((q) => { if (q.exp === l.exp) PX[q.type[0] + q.strike] = q.mid; });
+  const step = rows.length > 1 ? Math.abs(y(rows[0].strike) - y(rows[1].strike)) : 10, th = Math.max(2, Math.min(20, step * 0.82)), maxL = (Wc - ax) * 0.42;
+  const kk = Math.max(1, Math.ceil(14 / Math.max(1, step)));   // نكتب كل سترايك لو فيه مكان، وإلا كل ثاني/ثالث
+  let o = `<defs><linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="${C.g}" stop-opacity=".2"/><stop offset="1" stop-color="${C.g}" stop-opacity=".85"/></linearGradient><linearGradient id="rl" x1="0" x2="1"><stop offset="0" stop-color="${C.r}" stop-opacity=".2"/><stop offset="1" stop-color="${C.r}" stop-opacity=".85"/></linearGradient></defs>`;
+  o += `<rect x="0" y="0" width="${PW}" height="${H}" fill="${C.r}" fill-opacity=".12"/><rect x="${Wc}" y="0" width="${CW}" height="${H}" fill="${C.g}" fill-opacity=".12"/>`;
+  o += `<text x="${PW / 2}" y="9" text-anchor="middle" font-size="8.5" fill="${C.r}">بوت $</text><text x="${Wc + CW / 2}" y="9" text-anchor="middle" font-size="8.5" fill="${C.g}">كول $</text>`;
+  const fs = step >= 16 ? 11 : 10;
+  rows.forEach((r) => {   // خط لكل سترايك + السترايك + سعر البوت يسار وسعر الكول يمين
+    const yc = y(r.strike); o += `<line x1="${ax}" x2="${Wc}" y1="${yc}" y2="${yc}" stroke="#1c2433"/>`;
+    if (Math.round(r.strike / 5) % kk) return;
+    const pp = PX['P' + r.strike], cp = PX['C' + r.strike];
+    o += `<text x="${ax - 6}" y="${yc + 4}" text-anchor="end" font-size="${fs}" font-weight="700" fill="${C.w}">${esc(num(r.strike))}</text>`;
+    o += `<text x="${PW / 2}" y="${yc + 4}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#ff8fa3">${pp > 0 ? esc(num(pp, 2)) : '—'}</text>`;
+    o += `<text x="${Wc + CW / 2}" y="${yc + 4}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#7ef0be">${cp > 0 ? esc(num(cp, 2)) : '—'}</text>`;
   });
-  {
-    const vis = lv.filter((x) => x.p >= lo && x.p <= hi && x.gs.some((g) => St.lv[g])).map((x) => ({...x, yy: y(x.p)})).sort((a, b) => a.yy - b.yy);
-    for (let i = 1; i < vis.length; i++) if (vis[i].yy - (vis[i - 1].ly ?? vis[i - 1].yy) < 19) vis[i].ly = (vis[i - 1].ly ?? vis[i - 1].yy) + 19;
-    vis.forEach((x) => {
-      const c = kindColor(x.kind), ly = x.ly ?? x.yy, txt = `${x.name} ${num(x.p, x.p % 1 ? 1 : 0)}`, w = txt.length * 6.4 + 16;
-      o += `<line x1="${ax}" x2="${W}" y1="${x.yy}" y2="${x.yy}" stroke="${c}" stroke-opacity=".75" stroke-dasharray="${x.kind === 'day' ? '2 4' : '6 4'}"/>`;
-      if (Math.abs(ly - x.yy) > 2) o += `<path d="M${ax + 6 + w} ${ly} L${ax + w + 22} ${ly} L${ax + w + 40} ${x.yy}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity=".9"/><circle cx="${ax + w + 40}" cy="${x.yy}" r="2.5" fill="${c}"/>`;
-      o += `<rect x="${ax + 6}" y="${ly - 9}" width="${w}" height="18" rx="9" fill="#0a0e16" stroke="${c}" stroke-opacity=".8"/><text x="${ax + 6 + w / 2}" y="${ly + 4}" text-anchor="middle" font-size="11" fill="${c}" direction="rtl">${esc(txt)}</text>`;
+  if ($('#dkShowEM').checked && l.straddle) o += `<rect x="${ax}" y="${y(l.spot + l.straddle)}" width="${Wc - ax}" height="${y(l.spot - l.straddle) - y(l.spot + l.straddle)}" fill="${C.b}" fill-opacity=".07"/>`;
+  const pxNow = LIVE != null ? LIVE : l.spot;
+  rows.forEach((r, i) => { if (i % 2) o += `<rect x="${ax}" y="${y(r.strike) - step / 2}" width="${Wc - ax}" height="${step}" fill="#ffffff" fill-opacity=".018"/>`; });
+  if ($('#dkShowBars').checked && MS.length) {   // شريط لكل سترايك من اليسار: فوق السعر حجم الكول (أخضر) وتحت السعر حجم البوت (أحمر)
+    const bh = Math.max(2, Math.min(22, step * 0.62)), mL = (Wc - ax) * 0.78;
+    const mx = MS.map((m) => Math.max(1, ...rows.map((r) => r.strike >= pxNow ? r[m.c] || 0 : r[m.p] || 0)));
+    rows.forEach((r) => {
+      const up = r.strike >= pxNow, cl = up ? C.g : C.r, yc = y(r.strike); let Lm = 0, lab = 0;
+      MS.forEach((m, j) => { const v = r[up ? m.c : m.p] || 0, L = v / mx[j] * mL; if (!L) return; Lm = Math.max(Lm, L); if (!j) lab = v;
+        o += j ? `<rect x="${ax + 1}" y="${yc - bh / 2}" width="${L}" height="${bh}" fill="none" stroke="${cl}" stroke-opacity=".8" stroke-dasharray="3 2"/>` : `<rect x="${ax + 1}" y="${yc - bh / 2}" width="${L}" height="${bh}" fill="${cl}" fill-opacity=".38"/><rect x="${ax + 1 + L - 3}" y="${yc - bh / 2}" width="3" height="${bh}" fill="${cl}"/>`; });
+      if (lab && step >= 11 && !(Math.round(r.strike / 5) % kk)) o += `<text x="${ax + 1 + Lm - 6}" y="${yc + 4}" text-anchor="end" font-size="10" font-weight="700" fill="#e9eef5">${esc(K(lab))}</text>`;
     });
   }
-  o += lb;
-  if (LIVE == null) o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="0" y="${y(l.spot) - 10}" width="${ax - 2}" height="20" rx="4" fill="#fff"/><text x="${(ax - 2) / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
-  else o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 4"/>`;
-  if (LIVE != null) {   // خط السعر الحي (SPX تقديري = SPX500 + الفرق)
-    const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LIVE)));
-    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2.5"/><rect x="0" y="${yv - 17}" width="${ax - 2}" height="34" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${yv - 2}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#000">${esc(num(LIVE))}</text><text x="${(ax - 2) / 2}" y="${yv + 12}" text-anchor="middle" font-size="9" font-weight="700" fill="#03343d">${LV && LV.px != null ? esc('500: ' + num(LV.px)) : ''}</text><title>≈ SPX ${esc(num(LIVE, 1))} = SPX500 ${LV && LV.px != null ? esc(num(LV.px, 1)) : ''} + الفرق</title>`;
+  {   // المستويات: الجدران والجاما والمتوقع يسار، أعلى/أدنى اليوم وإغلاق أمس يمين
+    const vis = lv.filter((x) => x.p >= lo && x.p <= hi && x.gs.some((g) => St.lv[g])).map((x) => ({...x, yy: y(x.p), R: x.kind === 'day'})).sort((a, b) => a.yy - b.yy);
+    [false, true].forEach((R) => { const v2 = vis.filter((x) => x.R === R); for (let i = 1; i < v2.length; i++) if (v2[i].yy - (v2[i - 1].ly ?? v2[i - 1].yy) < 19) v2[i].ly = (v2[i - 1].ly ?? v2[i - 1].yy) + 19; });
+    vis.forEach((x) => {
+      const c = kindColor(x.kind), ly = x.ly ?? x.yy, txt = `${x.name} ${num(x.p, x.p % 1 ? 1 : 0)}`, w = txt.length * 6.4 + 16, x0 = x.R ? Wc - 6 - w : ax + 6;
+      o += `<line x1="${ax}" x2="${Wc}" y1="${x.yy}" y2="${x.yy}" stroke="${c}" stroke-opacity=".75" stroke-dasharray="${x.kind === 'day' ? '2 4' : '6 4'}"/>`;
+      if (Math.abs(ly - x.yy) > 2) { const xe = x.R ? x0 : x0 + w, d = x.R ? -1 : 1; o += `<path d="M${xe} ${ly} L${xe + d * 16} ${ly} L${xe + d * 32} ${x.yy}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity=".9"/><circle cx="${xe + d * 32}" cy="${x.yy}" r="2.5" fill="${c}"/>`; }
+      o += `<rect x="${x0}" y="${ly - 9}" width="${w}" height="18" rx="${x.R ? 3 : 9}" fill="${x.R ? '#e9eef5' : '#0a0e16'}" stroke="${c}" stroke-opacity=".8"/><text x="${x0 + w / 2}" y="${ly + 4}" text-anchor="middle" font-size="11" font-weight="${x.R ? 700 : 400}" fill="${x.R ? '#0a0e16' : c}" direction="rtl">${esc(txt)}</text>`;
+    });
   }
-  o += `<rect id="dkHov" x="${ax}" y="0" width="${W - ax}" height="${H}" fill="transparent"/>`;
+  if (LIVE == null) o += `<line x1="${PW}" x2="${Wc}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="${PW + 2}" y="${y(l.spot) - 10}" width="${AXW - 4}" height="20" rx="4" fill="#fff"/><text x="${PW + AXW / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
+  else o += `<line x1="${ax}" x2="${Wc}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-dasharray="3 4"/>`;
+  if (LIVE != null) {   // خط السعر الحي (SPX تقديري = SPX500 + الفرق) على عمود السترايك
+    const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LIVE)));
+    o += `<line x1="${ax}" x2="${Wc}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2"/><rect x="${PW + 2}" y="${yv - 17}" width="${AXW - 4}" height="34" rx="4" fill="${cl}"/><text x="${PW + AXW / 2}" y="${yv - 2}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#000">${esc(num(LIVE))}</text><text x="${PW + AXW / 2}" y="${yv + 12}" text-anchor="middle" font-size="9" font-weight="700" fill="#03343d">${LV && LV.px != null ? esc('500: ' + num(LV.px)) : ''}</text>`;
+  }
+  o += `<rect id="dkHov" x="${ax}" y="0" width="${Wc - ax}" height="${H}" fill="transparent"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="خريطة السيولة والمستويات حول السعر">${o}</svg>`;
   const tip = document.createElement('div'); tip.className = 'dk-tip'; tip.hidden = true; box.appendChild(tip);
   box.querySelector('#dkHov').onpointermove = (ev) => {
     const b = box.getBoundingClientRect(), pv = hi - (ev.clientY - b.top - 10) / (H - 20) * (hi - lo);
     const r = rows.reduce((a, q) => !a || Math.abs(q.strike - pv) < Math.abs(a.strike - pv) ? q : a, null); if (!r) return;
-    tip.replaceChildren(); [`سترايك ${num(r.strike)}`, `الحجم: كول ${num(r.call_vol)} · بوت ${num(r.put_vol)}`, `المفتوح: كول ${num(r.call_oi)} · بوت ${num(r.put_oi)}`, `صافي GEX: ${num(r.net_gex, 1)} م$`].forEach((t, i) => { const d = document.createElement(i ? 'div' : 'b'); d.textContent = t; if (!i) d.style.display = 'block'; tip.appendChild(d); });
+    const cp = PX['C' + r.strike], pp = PX['P' + r.strike];
+    tip.replaceChildren(); [`سترايك ${num(r.strike)}`, `الكول: ${cp > 0 ? num(cp, 2) + ' (العقد ' + num(cp * 100) + '$)' : '—'} · حجم ${num(r.call_vol)} · مفتوح ${num(r.call_oi)}`, `البوت: ${pp > 0 ? num(pp, 2) + ' (العقد ' + num(pp * 100) + '$)' : '—'} · حجم ${num(r.put_vol)} · مفتوح ${num(r.put_oi)}`].forEach((t, i) => { const d = document.createElement(i ? 'div' : 'b'); d.textContent = t; if (!i) d.style.display = 'block'; tip.appendChild(d); });
     tip.hidden = false; let x = ev.clientX - b.left + 12; if (x + tip.offsetWidth > b.width) x = ev.clientX - b.left - tip.offsetWidth - 12; tip.style.left = Math.max(0, x) + 'px'; tip.style.top = Math.max(0, ev.clientY - b.top - 20) + 'px';
   };
   box.querySelector('#dkHov').onpointerleave = () => { tip.hidden = true; };
@@ -167,7 +168,7 @@ function render() {
   } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
-  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${[St.vol && 'حجم اليوم', St.oi && 'الفائدة المفتوحة (الأفتح)'].filter(Boolean).join(' + ') || 'مخفية'} (كل سترايك سطر: الكول يمين بالأخضر، السترايك بالنص، البوت يسار بالأحمر، وسعر العقد ×100)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
+  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${[St.vol && 'حجم اليوم', St.oi && 'الفائدة المفتوحة (الأفتح)'].filter(Boolean).join(' + ') || 'مخفية'} (يمين: سعر الكول · يسار: سعر البوت · الأشرطة: فوق السعر حجم الكول وتحت السعر حجم البوت)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
   drawMap(l0, lv);
   drawPicks(l0, l, b);
   $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
