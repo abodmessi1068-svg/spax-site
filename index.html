@@ -159,7 +159,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
               <span id="dkMode"><button type="button" data-m="vol" aria-pressed="true">الحجم اليوم</button> <button type="button" data-m="oi">الفائدة المفتوحة</button></span>
               <label class="dk-tg"><input type="checkbox" id="dkShowBars" checked>السيولة</label>
               <label class="dk-tg"><input type="checkbox" id="dkShowEM" checked>الحركة المتوقعة</label>
-              <label class="dk-tg"><input type="checkbox" id="dkShowLv" checked>المستويات</label>
+              <span style="flex-basis:100%;height:0"></span><span class="dk-mut">المستويات:</span>
+              <span id="dkLvB" style="display:inline-flex;flex-wrap:wrap;gap:6px"><button type="button" data-g="cw" aria-pressed="true">جدار الكول</button> <button type="button" data-g="pw" aria-pressed="true">جدار البوت</button> <button type="button" data-g="flip" aria-pressed="true">انقلاب الجاما</button> <button type="button" data-g="mag" aria-pressed="true">المغناطيس</button> <button type="button" data-g="mp" aria-pressed="true">Max Pain</button> <button type="button" data-g="em" aria-pressed="true">أعلى/أدنى المتوقع</button> <button type="button" data-g="cc" aria-pressed="true">تركّز كول</button> <button type="button" data-g="pc" aria-pressed="true">تركّز بوت</button> <button type="button" data-g="hi" aria-pressed="true">أعلى اليوم</button> <button type="button" data-g="lo" aria-pressed="true">أدنى اليوم</button> <button type="button" data-g="prev" aria-pressed="true">إغلاق أمس</button></span>
             </div>
           </section>
 
@@ -1212,8 +1213,8 @@ $('#poForm').addEventListener('submit', async (e) => {
 })();
 }
 </script>
-<script src="analysis.js?v=1797556714"></script>
-<script src="desk.js?v=1797556714"></script>
+<script src="analysis.js?v=1797558387"></script>
+<script src="desk.js?v=1797558387"></script>
 </body>
 </html>
 

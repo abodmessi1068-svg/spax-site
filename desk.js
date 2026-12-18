@@ -4,53 +4,63 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':
 const num = (v, d = 0) => (v == null || v === '' || isNaN(+v)) ? '—' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
 const K = (v) => { const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v)); };
 const C = {r: '#ff3b5c', g: '#1fd18b', y: '#f5c542', o: '#ff8a3d', b: '#3d8bff', p: '#b57bff', m: '#8f9bb0', w: '#e9eef5'};
-const St = {i: 0, range: 0.005, mode: 'vol', pd: 5};
+const St = {lv: {cw: 1, pw: 1, flip: 1, mag: 1, mp: 1, em: 1, cc: 1, pc: 1, hi: 1, lo: 1, prev: 1}, i: 0, range: 0.005, vol: true, oi: false, pd: 5};
 let A = null;
 
 /* ---------- المستويات المهمة ---------- */
 function keyLevels(l) {
-  const D = A.D, L = [], add = (p, name, kind) => { if (p == null || isNaN(+p)) return; const e = L.find((x) => Math.abs(x.p - p) < 0.01); if (e) { if (!e.name.includes(name)) e.name += ' · ' + name; } else L.push({p: +p, name, kind}); };
-  add(l.call_wall, 'جدار الكول', 'res'); add(l.put_wall, 'جدار البوت', 'sup'); add(l.magnet, 'المغناطيس', 'mag');
-  add(l.max_pain, 'Max Pain', 'mp'); add(l.sim_flip, 'انقلاب الجاما', 'flip');
-  if (l.straddle) { add(+(l.spot + l.straddle).toFixed(1), 'أعلى المتوقع', 'em'); add(+(l.spot - l.straddle).toFixed(1), 'أدنى المتوقع', 'em'); }
+  const D = A.D, L = [], add = (p, name, kind, g) => { if (p == null || isNaN(+p)) return; const e = L.find((x) => Math.abs(x.p - p) < 0.01); if (e) { if (!e.name.includes(name)) e.name += ' · ' + name; e.gs.push(g); } else L.push({p: +p, name, kind, gs: [g]}); };
+  add(l.call_wall, 'جدار الكول', 'res', 'cw'); add(l.put_wall, 'جدار البوت', 'sup', 'pw'); add(l.magnet, 'المغناطيس', 'mag', 'mag');
+  add(l.max_pain, 'Max Pain', 'mp', 'mp'); add(l.sim_flip, 'انقلاب الجاما', 'flip', 'flip');
+  if (l.straddle) { add(+(l.spot + l.straddle).toFixed(1), 'أعلى المتوقع', 'em', 'em'); add(+(l.spot - l.straddle).toFixed(1), 'أدنى المتوقع', 'em', 'em'); }
   const rows = D.strikes.filter((r) => r.exp === l.exp && Math.abs(r.strike - l.spot) <= l.spot * 0.03);
-  rows.filter((r) => r.strike > l.spot).sort((a, b) => b.call_oi - a.call_oi).slice(0, 3).forEach((r) => add(r.strike, 'تركّز كول', 'res'));
-  rows.filter((r) => r.strike < l.spot).sort((a, b) => b.put_oi - a.put_oi).slice(0, 3).forEach((r) => add(r.strike, 'تركّز بوت', 'sup'));
-  if (D.today && l === D.levels[0]) { add(D.today.high, 'أعلى اليوم', 'day'); add(D.today.low, 'أدنى اليوم', 'day'); add(D.today.prev, 'إغلاق أمس', 'day'); }
+  rows.filter((r) => r.strike > l.spot).sort((a, b) => b.call_oi - a.call_oi).slice(0, 3).forEach((r) => add(r.strike, 'تركّز كول', 'res', 'cc'));
+  rows.filter((r) => r.strike < l.spot).sort((a, b) => b.put_oi - a.put_oi).slice(0, 3).forEach((r) => add(r.strike, 'تركّز بوت', 'sup', 'pc'));
+  if (D.today && l === D.levels[0]) { add(D.today.high, 'أعلى اليوم', 'day', 'hi'); add(D.today.low, 'أدنى اليوم', 'day', 'lo'); add(D.today.prev, 'إغلاق أمس', 'day', 'prev'); }
   return L.sort((a, b) => b.p - a.p);
 }
 const kindColor = (k) => ({res: C.r, sup: C.g, mag: C.y, mp: C.p, flip: C.o, em: C.b, day: C.m}[k] || C.w);
 
 /* ---------- خريطة السيولة ---------- */
-function drawMap(l, lv) {
-  const box = $('#dkMap'), W = box.clientWidth, H = box.clientHeight; if (!W) return;
+function drawMap(l, lv, side = 'C', sel = '#dkMap') {   // side: 'C' خريطة الكول، 'P' خريطة البوت
+  const box = $(sel), W = box.clientWidth, H = box.clientHeight; if (!W) return;
   const LV = window.SPAX_LIVE, LIVE = LV && LV.fresh && LV.spx != null ? LV.spx : null;
   const ctr = LIVE != null ? LIVE : l.spot;   // الخريطة تتوسّط السعر الحي إذا موجود
   const lo = ctr * (1 - St.range), hi = ctr * (1 + St.range), ax = 58;
   const y = (v) => 10 + (H - 20) * (hi - v) / (hi - lo);
   const rows = A.D.strikes.filter((r) => r.exp === l.exp && r.strike >= lo && r.strike <= hi);
-  const val = (r) => St.mode === 'vol' ? [r.call_vol, r.put_vol] : [r.call_oi, r.put_oi];
-  const mx = Math.max(1, ...rows.map((r) => Math.max(val(r)[0], val(r)[1])));
+  const MS = [St.vol && {c: 'call_vol', p: 'put_vol', tag: 'حجم', op: 1}, St.oi && {c: 'call_oi', p: 'put_oi', tag: 'مفتوح', op: .45}].filter(Boolean);
+  MS.forEach((m) => { m.mx = Math.max(1, ...rows.map((r) => Math.max(r[m.c] || 0, r[m.p] || 0))); });
+  const PX = {}; A.D.contracts.forEach((q) => { if (q.exp === l.exp) PX[q.type[0] + q.strike] = q.mid; });   // سعر العقد (Mid) لكل سترايك
+  const pm = (v) => v > 0 ? '$' + num(v, 2) : '—';
   const step = rows.length > 1 ? Math.abs(y(rows[0].strike) - y(rows[1].strike)) : 10, th = Math.max(2, Math.min(20, step * 0.82)), maxL = (W - ax) * 0.42;
   let o = `<defs><linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="${C.g}" stop-opacity=".25"/><stop offset="1" stop-color="${C.g}" stop-opacity=".9"/></linearGradient><linearGradient id="rl" x1="0" x2="1"><stop offset="0" stop-color="${C.r}" stop-opacity=".25"/><stop offset="1" stop-color="${C.r}" stop-opacity=".9"/></linearGradient></defs>`;
   const span = hi - lo, ppp = (H - 20) / span, stp = [5, 10, 25, 50, 100, 250].find((q) => q * ppp >= 15) || 500;   // كل الأسعار (كل 5 نقاط) لو فيه مكان
   for (let v = Math.ceil(lo / stp) * stp; v <= hi; v += stp) o += `<line x1="${ax}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1c2433"/><text x="${ax - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${C.m}">${esc(num(v))}</text>`;
   if ($('#dkShowEM').checked && l.straddle) o += `<rect x="${ax}" y="${y(l.spot + l.straddle)}" width="${W - ax}" height="${y(l.spot - l.straddle) - y(l.spot + l.straddle)}" fill="${C.b}" fill-opacity=".08"/>`;
   let lb = '';
-  if ($('#dkShowBars').checked) rows.forEach((r) => {   // الكول (أخضر) فوق والبوت (أحمر) تحت، كل واحد بشريط ورقم لحاله
-    const [c, p] = val(r); if (!c && !p) return;
-    const yc = y(r.strike), h = Math.max(1, th / 2 - 0.5), Lc = c / mx * maxL, Lp = p / mx * maxL;
-    if (c) o += `<rect x="${W - Lc}" y="${yc - h - 0.5}" width="${Lc}" height="${h}" fill="url(#gl)"/>`;
-    if (p) o += `<rect x="${W - Lp}" y="${yc + 0.5}" width="${Lp}" height="${h}" fill="url(#rl)"/>`;
-    if (step >= 11) {   // من اليمين لليسار: بوت · كول · السترايك، كل واحد بلونه
-      const fs = step >= 16 ? 10.5 : 9.5, cw = fs * 0.62, parts = [[`بوت ${num(p)}`, C.r, 400], [`كول ${num(c)}`, C.g, 400], [num(r.strike), C.w, 700]];
-      let xr = W - Math.max(Lc, Lp) - 16; const tot = parts.reduce((t, [tx]) => t + tx.length * cw + 8, 0);
-      lb += `<rect x="${xr - tot}" y="${yc - fs / 2 - 2}" width="${tot + 2}" height="${fs + 4}" rx="3" fill="#0b1220" fill-opacity=".85"/>`;
-      parts.forEach(([tx, cl, fw]) => { lb += `<text x="${xr}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${cl}" direction="rtl" unicode-bidi="embed">${esc(tx)}</text>`; xr -= tx.length * cw + 8; });
-    }
+  const SDC = {k: 'c', nm: 'كول', cl: C.g, g: 'gl', kv: 'call_vol', ko: 'call_oi', t: 'C'}, SDP = {k: 'p', nm: 'بوت', cl: C.r, g: 'rl', kv: 'put_vol', ko: 'put_oi', t: 'P'};
+  const pxNow = LIVE != null ? LIVE : l.spot;   // فوق السعر: عقود الكول، تحت السعر: عقود البوت
+  const cx = (ax + W) / 2, mL = (W - ax) * 0.3;
+  if ($('#dkShowBars').checked && MS.length) rows.forEach((r) => {   // سطر لكل سترايك: الكول يمين · السترايك بالنص · البوت يسار (زي سلسلة العقود)
+    const yc = y(r.strike), n = MS.length, h = Math.max(1, th / n - 0.5);
+    MS.forEach((m, i) => {
+      const t = yc - th / 2 + i * (h + 0.5), Lc = (r[m.c] || 0) / m.mx * mL, Lp = (r[m.p] || 0) / m.mx * mL, st = (cl) => m.op < 1 ? ` stroke="${cl}" stroke-width=".8"` : '';
+      if (Lc) o += `<rect x="${W - Lc}" y="${t}" width="${Lc}" height="${h}" fill="url(#gl)" fill-opacity="${m.op}"${st(C.g)}/>`;
+      if (Lp) o += `<rect x="${ax}" y="${t}" width="${Lp}" height="${h}" fill="url(#rl)" fill-opacity="${m.op}"${st(C.r)}/>`;
+    });
+    const fs = step >= 15 ? 10.5 : 9.5, cw = fs * 0.62;
+    if (step < 11) return;
+    const side = (SD) => { const mid = PX[SD.t + r.strike], q = []; if (St.vol) q.push([`حجم ${num(r[SD.kv] || 0)}`, SD.cl, 400]); if (St.oi) q.push([num(r[SD.ko] || 0), SD.cl, 400]); q.push([mid > 0 ? `العقد ${num(mid * 100)}$` : 'العقد —', C.y, 700]); return q; };
+    const wd = (tx) => tx.length * cw + 8, sw = wd(num(r.strike)) + 10, R = side(SDC), Lf = side(SDP);
+    const xr0 = cx + sw / 2, xl0 = cx - sw / 2, wR = R.reduce((t, [tx]) => t + wd(tx), 0), wL = Lf.reduce((t, [tx]) => t + wd(tx), 0);
+    lb += `<rect x="${xl0 - wL - 4}" y="${yc - fs / 2 - 2}" width="${wL + sw + wR + 8}" height="${fs + 4}" rx="3" fill="#0b1220" fill-opacity=".85"/>`;
+    lb += `<text x="${cx}" y="${yc + fs / 2 - 1}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${C.w}">${esc(num(r.strike))}</text>`;
+    let x = xr0; R.forEach(([tx, c2, fw]) => { x += wd(tx); lb += `<text x="${x - 8}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${c2}" direction="rtl" unicode-bidi="embed">${esc(tx)}</text>`; });
+    x = xl0; Lf.forEach(([tx, c2, fw]) => { lb += `<text x="${x - 4}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${c2}" direction="rtl" unicode-bidi="embed">${esc(tx)}</text>`; x -= wd(tx); });
   });
-  if ($('#dkShowLv').checked) {
-    const vis = lv.filter((x) => x.p >= lo && x.p <= hi).map((x) => ({...x, yy: y(x.p)})).sort((a, b) => a.yy - b.yy);
+  {
+    const vis = lv.filter((x) => x.p >= lo && x.p <= hi && x.gs.some((g) => St.lv[g])).map((x) => ({...x, yy: y(x.p)})).sort((a, b) => a.yy - b.yy);
     for (let i = 1; i < vis.length; i++) if (vis[i].yy - (vis[i - 1].ly ?? vis[i - 1].yy) < 19) vis[i].ly = (vis[i - 1].ly ?? vis[i - 1].yy) + 19;
     vis.forEach((x) => {
       const c = kindColor(x.kind), ly = x.ly ?? x.yy, txt = `${x.name} ${num(x.p, x.p % 1 ? 1 : 0)}`, w = txt.length * 6.4 + 16;
@@ -157,7 +167,7 @@ function render() {
   } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
-  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (لكل سترايك: الكول أخضر فوق، والبوت أحمر تحت، والرقم جنبه)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
+  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${[St.vol && 'حجم اليوم', St.oi && 'الفائدة المفتوحة (الأفتح)'].filter(Boolean).join(' + ') || 'مخفية'} (كل سترايك سطر: الكول يمين بالأخضر، السترايك بالنص، البوت يسار بالأحمر، وسعر العقد ×100)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
   drawMap(l0, lv);
   drawPicks(l0, l, b);
   $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
@@ -193,8 +203,9 @@ function render() {
 $('#dkExp').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.i = +bt.dataset.i; render(); });
 $('#dkPickD').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.pd = +bt.dataset.d; $('#dkPickD').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
 $('#dkRange').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.range = +bt.dataset.r; $('#dkRange').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
-$('#dkMode').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.mode = bt.dataset.m; $('#dkMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
-['#dkShowBars', '#dkShowEM', '#dkShowLv'].forEach((id) => $(id).addEventListener('change', () => A && render()));
+$('#dkMode').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; const k = bt.dataset.m; St[k] = !St[k]; bt.setAttribute('aria-pressed', String(St[k])); render(); });
+$('#dkLvB').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; const k = bt.dataset.g; St.lv[k] = St.lv[k] ? 0 : 1; bt.setAttribute('aria-pressed', String(!!St.lv[k])); render(); });
+['#dkShowBars', '#dkShowEM'].forEach((id) => $(id).addEventListener('change', () => A && render()));
 $('#dkBurger').addEventListener('click', () => $('#dkSide').classList.toggle('open'));
 $('#dkSide').addEventListener('click', (e) => { if (e.target.closest('a')) $('#dkSide').classList.remove('open'); });
 const cp = (btn, key) => $(btn).addEventListener('click', async () => { const t = A?.tv?.[key]; try { if (!t) throw 0; await navigator.clipboard.writeText(t); $('#dkCpMsg').textContent = 'تم النسخ ✓'; } catch (e) { $('#dkCpMsg').textContent = 'النسخ ما اشتغل: افتح قسم المؤشر وانسخ من هناك.'; } });
