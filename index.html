@@ -166,10 +166,11 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
           <section class="dk-card" id="dkPickCard">
             <h3><span>🎯 مرشّح عقود اليوم</span><span class="dk-mut" style="font-size:12px" id="dkPickSub"></span></h3>
             <div class="dk-tools" style="margin:0 0 8px">
-              <span class="dk-mut">الدلتا:</span>
-              <span id="dkPickD"><button type="button" data-d="0.15">0.15</button> <button type="button" data-d="0.3" aria-pressed="true">0.30</button> <button type="button" data-d="0.5">0.50</button></span>
+              <span class="dk-mut">سعر العقد:</span>
+              <span id="dkPickD"><button type="button" data-d="1">$1 وتحت</button> <button type="button" data-d="3">$3 وتحت</button> <button type="button" data-d="5" aria-pressed="true">$5 وتحت</button></span>
             </div>
             <div class="dk-pick" id="dkPick"></div>
+            <details class="dk-note" style="margin-top:8px"><summary style="cursor:pointer">وش يعني الدلتا؟</summary><p style="margin:6px 0">الدلتا = كم يتغير سعر العقد لو SPX تحرك نقطة وحدة. دلتا 0.20 يعني لو SPX تحرك 10 نقاط لصالحك، العقد يزيد تقريباً 2 دولار (200$ للعقد لأن العقد ×100). لو تحرك ضدك ينقص بنفس الشكل.</p><p style="margin:6px 0">كل ما قرب السعر من السترايك تكبر الدلتا ويصير العقد أسرع، وكل ما بعد تصغر. الدلتا الصغيرة (0.05 – 0.10) عقد رخيص بس يحتاج حركة كبيرة. الدلتا الأكبر عقد أغلى بس يتحرك أسرع مع السعر.</p><p style="margin:6px 0">ويوم الانتهاء الوقت (ثيتا) ياكل العقود الرخيصة بسرعة، فلو السعر ما تحرك يقل سعرها حتى لو الاتجاه صح.</p></details>
             <p class="dk-note" id="dkPickNote"></p>
           </section>
 
@@ -1211,8 +1212,8 @@ $('#poForm').addEventListener('submit', async (e) => {
 })();
 }
 </script>
-<script src="analysis.js?v=1797554933"></script>
-<script src="desk.js?v=1797554933"></script>
+<script src="analysis.js?v=1797555443"></script>
+<script src="desk.js?v=1797555443"></script>
 </body>
 </html>
 

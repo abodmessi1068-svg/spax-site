@@ -4,7 +4,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':
 const num = (v, d = 0) => (v == null || v === '' || isNaN(+v)) ? '—' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
 const K = (v) => { const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v)); };
 const C = {r: '#ff3b5c', g: '#1fd18b', y: '#f5c542', o: '#ff8a3d', b: '#3d8bff', p: '#b57bff', m: '#8f9bb0', w: '#e9eef5'};
-const St = {i: 0, range: 0.005, mode: 'vol', pd: 0.3};
+const St = {i: 0, range: 0.005, mode: 'vol', pd: 5};
 let A = null;
 
 /* ---------- المستويات المهمة ---------- */
@@ -97,29 +97,29 @@ function liveBias(lL, LV) {
   return b;
 }
 function drawPicks(l0, l, b) {
-  const D = A.D, px = l.spot, T = +St.pd;
-  const rows = D.contracts.filter((r) => r.exp === l0.exp && r.bid > 0 && r.ask > 0 && Math.abs(r.delta) >= 0.03 && Math.abs(r.delta) <= 0.97);
+  const D = A.D, px = l.spot, cap = +St.pd;
+  const rows = D.contracts.filter((r) => r.exp === l0.exp && r.bid > 0 && r.ask > 0 && r.mid > 0 && r.mid <= cap && Math.abs(r.delta) > 0);
   const emLo = l0.spot - l0.straddle, emHi = l0.spot + l0.straddle;
   const side = (ty) => {
-    const c = rows.filter((r) => r.type === ty).sort((x, y) => Math.abs(Math.abs(x.delta) - T) - Math.abs(Math.abs(y.delta) - T)).slice(0, 3).sort((x, y) => x.strike - y.strike);
-    const best = c.slice().sort((x, y) => Math.abs(Math.abs(x.delta) - T) - Math.abs(Math.abs(y.delta) - T))[0];
     const call = ty === 'Call';
+    const c = rows.filter((r) => r.type === ty && (call ? r.strike >= l0.spot : r.strike <= l0.spot)).sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta)).slice(0, 4).sort((x, y) => call ? x.strike - y.strike : y.strike - x.strike);
     const body = c.map((r) => {
       const be = call ? r.strike + r.mid : r.strike - r.mid;
       const need = call ? be - px : px - be;
       const wall = call ? l0.call_wall : l0.put_wall;
       const pastWall = call ? be > wall : be < wall;
       const inEM = be >= emLo && be <= emHi;
-      const note = pastWall ? `<span class="wr">التعادل ${call ? 'فوق جدار الكول' : 'تحت جدار البوت'}</span>` : `<span class="ok">التعادل ${call ? 'قبل جدار الكول' : 'قبل جدار البوت'}</span>`;
-      return `<tr class="${r === best ? 'hl' : ''}"><td><b>${esc(num(r.strike))}</b></td><td>${esc(num(Math.abs(r.delta), 2))}</td><td>${esc(num(r.mid, 2))}<br><span class="dk-mut" style="font-size:11px">${esc(num(r.bid, 2))} / ${esc(num(r.ask, 2))}</span></td><td>${esc(num(be, 1))}<br><span class="dk-mut" style="font-size:11px" dir="ltr">${need > 0 ? '+' : ''}${esc(num(need, 1))} نقطة</span></td><td>${esc(num(r.theta, 2))}</td><td>${esc(num(r.oi))}<br><span class="dk-mut" style="font-size:11px">${esc(num(r.volume))}</span></td><td style="white-space:normal;min-width:120px;font-size:12px">${note}${inEM ? '' : '<br><span class="wr">خارج الحركة المتوقعة</span>'}</td></tr>`;
+      const d = Math.abs(r.delta);
+      const note = pastWall ? `<span class="wr">التعادل ${call ? 'فوق جدار الكول' : 'تحت جدار البوت'}</span>` : `<span class="ok">التعادل قبل الجدار</span>`;
+      return `<tr><td><b>${esc(num(r.strike))}</b></td><td>${esc(num(r.mid, 2))}<br><span class="dk-mut" style="font-size:11px">${esc(num(r.bid, 2))} / ${esc(num(r.ask, 2))}</span></td><td>$${esc(num(r.mid * 100))}</td><td>${esc(num(d, 2))}<br><span class="dk-mut" style="font-size:11px">+$${esc(num(d * 10 * 100))} لو 10 نقاط</span></td><td>${esc(num(be, 1))}<br><span class="dk-mut" style="font-size:11px" dir="ltr">${need > 0 ? '+' : ''}${esc(num(need, 1))} نقطة</span></td><td>${esc(num(r.oi))}<br><span class="dk-mut" style="font-size:11px">${esc(num(r.volume))}</span></td><td style="white-space:normal;min-width:110px;font-size:12px">${note}${inEM ? '' : '<br><span class="wr">خارج الحركة المتوقعة</span>'}</td></tr>`;
     }).join('');
     const withBias = (call && b.cls === 'c') || (!call && b.cls === 'p');
-    return `<div><h4 style="color:${call ? C.g : C.r}">${call ? 'كول ▲' : 'بوت ▼'}${withBias ? ' <span class="dk-mut" style="font-size:12px">· مع الميل الحالي</span>' : ''}</h4>` +
-      (c.length ? `<div class="dk-scroll"><table class="dk-tbl"><thead><tr><th>السترايك</th><th>الدلتا</th><th>السعر<br><span style="font-size:11px">Bid / Ask</span></th><th>التعادل<br><span style="font-size:11px">يحتاج حركة</span></th><th>ثيتا</th><th>OI<br><span style="font-size:11px">الحجم</span></th><th>ملاحظة</th></tr></thead><tbody>${body}</tbody></table></div>` : '<p class="dk-mut">ما فيه عقود بأسعار في اللقطة.</p>') + '</div>';
+    return `<div><h4 style="color:${call ? C.g : C.r}">${call ? 'كول ▲ (تربح لو طلع)' : 'بوت ▼ (تربح لو نزل)'}${withBias ? ' <span class="dk-mut" style="font-size:12px">· مع الميل الحالي</span>' : ''}</h4>` +
+      (c.length ? `<div class="dk-scroll"><table class="dk-tbl"><thead><tr><th>السترايك</th><th>السعر<br><span style="font-size:11px">Bid / Ask</span></th><th>تكلفة العقد</th><th>الدلتا</th><th>التعادل<br><span style="font-size:11px">يحتاج حركة</span></th><th>OI<br><span style="font-size:11px">الحجم</span></th><th>ملاحظة</th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="dk-mut">ما فيه عقود بسعر $${cap} وتحت في اللقطة.</p>`) + '</div>';
   };
   $('#dkPick').innerHTML = side('Call') + side('Put');
-  $('#dkPickSub').textContent = `لانتهاء ${l0.exp} · أقرب 3 عقود لدلتا ${T.toFixed(2)}`;
-  $('#dkPickNote').textContent = `أسعار العقود والدلتا من لقطة Cboe ${D.stamp} نيويورك (متأخرة ~15 دقيقة)، و"يحتاج حركة" محسوبة من السعر ${window.SPAX_LIVE && px !== l0.spot ? 'الحي ≈ SPX ' + num(px, 1) : num(px, 1)}. لو السعر تحرك بعد اللقطة تتغير الدلتا والأسعار. التعادل = السترايك ± السعر عند الانتهاء. قراءة للبيانات، مو توصية.`;
+  $('#dkPickSub').textContent = `لانتهاء ${l0.exp} · أقرب العقود للسعر بسعر $${cap} وتحت`;
+  $('#dkPickNote').textContent = `أسعار العقود والدلتا من لقطة Cboe ${D.stamp} نيويورك (متأخرة ~15 دقيقة)، و"يحتاج حركة" محسوبة من ${window.SPAX_LIVE && px !== l0.spot ? 'السعر الحي ≈ SPX ' + num(px, 1) : 'سعر اللقطة ' + num(px, 1)}. تكلفة العقد = السعر × 100. التعادل = السترايك ± السعر عند الانتهاء. "+$ لو 10 نقاط" تقدير تقريبي من الدلتا الحالية. تأكد من السعر عند وسيطك قبل أي صفقة. قراءة للبيانات، مو توصية.`;
 }
 function render() {
   const D = A.D, l0 = D.levels[St.i] || D.levels[0], lv = keyLevels(l0), T = D.today;
