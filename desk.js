@@ -46,7 +46,7 @@ function drawMap(l, lv) {
       const fs = step >= 16 ? 10.5 : 9.5, cw = fs * 0.62, parts = [[`بوت ${num(p)}`, C.r, 400], [`كول ${num(c)}`, C.g, 400], [num(r.strike), C.w, 700]];
       let xr = W - Math.max(Lc, Lp) - 6; const tot = parts.reduce((t, [tx]) => t + tx.length * cw + 8, 0);
       lb += `<rect x="${xr - tot}" y="${yc - fs / 2 - 2}" width="${tot + 2}" height="${fs + 4}" rx="3" fill="#0b1220" fill-opacity=".85"/>`;
-      parts.forEach(([tx, cl, fw]) => { lb += `<text x="${xr}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${cl}" direction="rtl" unicode-bidi="plaintext">${esc(tx)}</text>`; xr -= tx.length * cw + 8; });
+      parts.forEach(([tx, cl, fw]) => { lb += `<text x="${xr}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${cl}" direction="rtl" unicode-bidi="embed">${esc(tx)}</text>`; xr -= tx.length * cw + 8; });
     }
   });
   if ($('#dkShowLv').checked) {
