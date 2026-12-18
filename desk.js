@@ -55,7 +55,7 @@ function drawMap(l, lv) {
   else o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 4"/>`;
   if (LIVE != null) {   // خط السعر الحي (SPX تقديري = SPX500 + الفرق)
     const cl = '#22d3ee', yv = Math.max(10, Math.min(H - 10, y(LIVE)));
-    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2.5"/><rect x="0" y="${yv - 11}" width="${ax - 2}" height="22" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${yv + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#000">${esc(num(LIVE))}</text><title>السعر الحي ≈ SPX ${esc(num(LIVE, 1))}</title>`;
+    o += `<line x1="${ax}" x2="${W}" y1="${yv}" y2="${yv}" stroke="${cl}" stroke-width="2.5"/><rect x="0" y="${yv - 17}" width="${ax - 2}" height="34" rx="4" fill="${cl}"/><text x="${(ax - 2) / 2}" y="${yv - 2}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#000">${esc(num(LIVE))}</text><text x="${(ax - 2) / 2}" y="${yv + 12}" text-anchor="middle" font-size="9" font-weight="700" fill="#03343d">${LV && LV.px != null ? esc('500: ' + num(LV.px)) : ''}</text><title>≈ SPX ${esc(num(LIVE, 1))} = SPX500 ${LV && LV.px != null ? esc(num(LV.px, 1)) : ''} + الفرق</title>`;
   }
   o += `<rect id="dkHov" x="${ax}" y="0" width="${W - ax}" height="${H}" fill="transparent"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="خريطة السيولة والمستويات حول السعر">${o}</svg>`;
@@ -123,7 +123,7 @@ function render() {
   } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
-  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? ' · الخط السماوي = السعر الحي (≈ SPX)، الخط الباهت = سعر آخر لقطة' : '');
+  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
   drawMap(l0, lv);
   $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
   $('#dkEm').textContent = '±' + num(l.straddle, 1);
