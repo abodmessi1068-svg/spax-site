@@ -30,16 +30,24 @@ function drawMap(l, lv) {
   const y = (v) => 10 + (H - 20) * (hi - v) / (hi - lo);
   const rows = A.D.strikes.filter((r) => r.exp === l.exp && r.strike >= lo && r.strike <= hi);
   const val = (r) => St.mode === 'vol' ? [r.call_vol, r.put_vol] : [r.call_oi, r.put_oi];
-  const mx = Math.max(1, ...rows.map((r) => val(r)[0] + val(r)[1]));
-  const step = rows.length > 1 ? Math.abs(y(rows[0].strike) - y(rows[1].strike)) : 10, th = Math.max(2, Math.min(16, step * 0.78)), maxL = (W - ax) * 0.42;
+  const mx = Math.max(1, ...rows.map((r) => Math.max(val(r)[0], val(r)[1])));
+  const step = rows.length > 1 ? Math.abs(y(rows[0].strike) - y(rows[1].strike)) : 10, th = Math.max(2, Math.min(20, step * 0.82)), maxL = (W - ax) * 0.42;
   let o = `<defs><linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="${C.g}" stop-opacity=".25"/><stop offset="1" stop-color="${C.g}" stop-opacity=".9"/></linearGradient><linearGradient id="rl" x1="0" x2="1"><stop offset="0" stop-color="${C.r}" stop-opacity=".25"/><stop offset="1" stop-color="${C.r}" stop-opacity=".9"/></linearGradient></defs>`;
   const span = hi - lo, st0 = span / 8, mg = Math.pow(10, Math.floor(Math.log10(st0))), stp = [1, 2, 2.5, 5, 10].map((m) => m * mg).find((q) => q >= st0);
   for (let v = Math.ceil(lo / stp) * stp; v <= hi; v += stp) o += `<line x1="${ax}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1c2433"/><text x="${ax - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${C.m}">${esc(num(v))}</text>`;
   if ($('#dkShowEM').checked && l.straddle) o += `<rect x="${ax}" y="${y(l.spot + l.straddle)}" width="${W - ax}" height="${y(l.spot - l.straddle) - y(l.spot + l.straddle)}" fill="${C.b}" fill-opacity=".08"/>`;
-  if ($('#dkShowBars').checked) rows.forEach((r) => {
-    const [c, p] = val(r), tot = c + p; if (!tot) return; const L = tot / mx * maxL, lp = p / tot * L, yy = y(r.strike) - th / 2;
-    o += `<rect x="${W - L}" y="${yy}" width="${lp}" height="${th}" fill="url(#rl)"/><rect x="${W - L + lp}" y="${yy}" width="${L - lp}" height="${th}" fill="url(#gl)"/>`;
-    if (tot / mx > 0.18 && th >= 9) o += `<text x="${W - L - 4}" y="${y(r.strike) + 4}" text-anchor="end" font-size="10.5" fill="${p > c ? C.r : C.g}">${esc(K(tot))}</text>`;
+  let lb = '';
+  if ($('#dkShowBars').checked) rows.forEach((r) => {   // الكول (أخضر) فوق والبوت (أحمر) تحت، كل واحد بشريط ورقم لحاله
+    const [c, p] = val(r); if (!c && !p) return;
+    const yc = y(r.strike), h = Math.max(1, th / 2 - 0.5), Lc = c / mx * maxL, Lp = p / mx * maxL;
+    if (c) o += `<rect x="${W - Lc}" y="${yc - h - 0.5}" width="${Lc}" height="${h}" fill="url(#gl)"/>`;
+    if (p) o += `<rect x="${W - Lp}" y="${yc + 0.5}" width="${Lp}" height="${h}" fill="url(#rl)"/>`;
+    if (step >= 11) {   // من اليمين لليسار: بوت · كول · السترايك، كل واحد بلونه
+      const fs = step >= 16 ? 10.5 : 9.5, cw = fs * 0.62, parts = [[`بوت ${num(p)}`, C.r, 400], [`كول ${num(c)}`, C.g, 400], [num(r.strike), C.w, 700]];
+      let xr = W - Math.max(Lc, Lp) - 6; const tot = parts.reduce((t, [tx]) => t + tx.length * cw + 8, 0);
+      lb += `<rect x="${xr - tot}" y="${yc - fs / 2 - 2}" width="${tot + 2}" height="${fs + 4}" rx="3" fill="#0b1220" fill-opacity=".85"/>`;
+      parts.forEach(([tx, cl, fw]) => { lb += `<text x="${xr}" y="${yc + fs / 2 - 1}" text-anchor="start" font-size="${fs}" font-weight="${fw}" fill="${cl}" direction="rtl" unicode-bidi="plaintext">${esc(tx)}</text>`; xr -= tx.length * cw + 8; });
+    }
   });
   if ($('#dkShowLv').checked) {
     const vis = lv.filter((x) => x.p >= lo && x.p <= hi).map((x) => ({...x, yy: y(x.p)})).sort((a, b) => a.yy - b.yy);
@@ -51,6 +59,7 @@ function drawMap(l, lv) {
       o += `<rect x="${ax + 6}" y="${ly - 9}" width="${w}" height="18" rx="9" fill="#0a0e16" stroke="${c}" stroke-opacity=".8"/><text x="${ax + 6 + w / 2}" y="${ly + 4}" text-anchor="middle" font-size="11" fill="${c}" direction="rtl">${esc(txt)}</text>`;
     });
   }
+  o += lb;
   if (LIVE == null) o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/><rect x="0" y="${y(l.spot) - 10}" width="${ax - 2}" height="20" rx="4" fill="#fff"/><text x="${(ax - 2) / 2}" y="${y(l.spot) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#000">${esc(num(l.spot))}</text>`;
   else o += `<line x1="${ax}" x2="${W}" y1="${y(l.spot)}" y2="${y(l.spot)}" stroke="#fff" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 4"/>`;
   if (LIVE != null) {   // خط السعر الحي (SPX تقديري = SPX500 + الفرق)
@@ -148,7 +157,7 @@ function render() {
   } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
-  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (أحمر بوت، أخضر كول)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
+  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${St.mode === 'vol' ? 'حجم اليوم' : 'الفائدة المفتوحة'} (لكل سترايك: الكول أخضر فوق، والبوت أحمر تحت، والرقم جنبه)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
   drawMap(l0, lv);
   drawPicks(l0, l, b);
   $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
