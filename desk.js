@@ -33,7 +33,7 @@ function drawMap(l, lv) {
   const mx = Math.max(1, ...rows.map((r) => Math.max(val(r)[0], val(r)[1])));
   const step = rows.length > 1 ? Math.abs(y(rows[0].strike) - y(rows[1].strike)) : 10, th = Math.max(2, Math.min(20, step * 0.82)), maxL = (W - ax) * 0.42;
   let o = `<defs><linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="${C.g}" stop-opacity=".25"/><stop offset="1" stop-color="${C.g}" stop-opacity=".9"/></linearGradient><linearGradient id="rl" x1="0" x2="1"><stop offset="0" stop-color="${C.r}" stop-opacity=".25"/><stop offset="1" stop-color="${C.r}" stop-opacity=".9"/></linearGradient></defs>`;
-  const span = hi - lo, st0 = span / 8, mg = Math.pow(10, Math.floor(Math.log10(st0))), stp = [1, 2, 2.5, 5, 10].map((m) => m * mg).find((q) => q >= st0);
+  const span = hi - lo, ppp = (H - 20) / span, stp = [5, 10, 25, 50, 100, 250].find((q) => q * ppp >= 15) || 500;   // كل الأسعار (كل 5 نقاط) لو فيه مكان
   for (let v = Math.ceil(lo / stp) * stp; v <= hi; v += stp) o += `<line x1="${ax}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1c2433"/><text x="${ax - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${C.m}">${esc(num(v))}</text>`;
   if ($('#dkShowEM').checked && l.straddle) o += `<rect x="${ax}" y="${y(l.spot + l.straddle)}" width="${W - ax}" height="${y(l.spot - l.straddle) - y(l.spot + l.straddle)}" fill="${C.b}" fill-opacity=".08"/>`;
   let lb = '';
