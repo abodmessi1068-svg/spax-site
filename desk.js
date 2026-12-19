@@ -7,6 +7,29 @@ const C = {r: '#ff3b5c', g: '#1fd18b', y: '#f5c542', o: '#ff8a3d', b: '#3d8bff',
 const St = {lv: {cw: 1, pw: 1, flip: 1, mag: 1, mp: 1, em: 1, cc: 1, pc: 1, hi: 1, lo: 1, prev: 1}, i: 0, range: 0.005, vol: true, oi: false, pd: 5};
 let A = null;
 
+/* ---------- شموع 5د من السعر الحي SPX500 (تنبيه TradingView → جدول Google) ---------- */
+const CN = {bars: [], day: null};
+async function loadCandles() {
+  try {
+    const q = 'select B,E where A is not null order by A desc limit 600';
+    const u = 'https://docs.google.com/spreadsheets/d/13a9k7B5y_1nDmlgJaYqSJIqaIabAFt6EUOIyYASbxlI/gviz/tq?tqx=out:json&sheet=Sheet1&tq=' + encodeURIComponent(q) + '&t=' + Date.now();
+    const t = await (await fetch(u, {cache: 'no-store'})).text();
+    const rows = JSON.parse(t.slice(t.indexOf('(') + 1, t.lastIndexOf(')'))).table.rows.map((r) => r.c);
+    const T = (c) => { if (!c) return null; const v = c.v; if (typeof v === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d/.test(v)) return v.slice(0, 16);
+      const m = typeof v === 'string' && v.match(/^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+))?/); if (!m) return null; const p2 = (x) => String(x).padStart(2, '0'); return `${m[1]}-${p2(+m[2] + 1)}-${p2(m[3])} ${p2(m[4] || 0)}:${p2(m[5] || 0)}`; };
+    const pts = rows.map((c) => ({t: T(c[0]), p: c[1] && c[1].v != null ? +c[1].v : NaN})).filter((x) => x.t && isFinite(x.p)).reverse();
+    if (!pts.length) return;
+    const day = pts[pts.length - 1].t.slice(0, 10), B = new Map();
+    pts.filter((x) => x.t.slice(0, 10) === day).forEach((x) => {
+      const mi = +x.t.slice(11, 13) * 60 + +x.t.slice(14, 16), k = mi - mi % 5, b = B.get(k);
+      if (!b) B.set(k, {k, o: x.p, h: x.p, l: x.p, c: x.p}); else { b.h = Math.max(b.h, x.p); b.l = Math.min(b.l, x.p); b.c = x.p; }
+    });
+    CN.bars = [...B.values()].sort((a, b) => a.k - b.k).slice(-78); CN.day = day;
+    if (A && A.D && !$('#deskView').hidden) render();
+  } catch (e) {}
+}
+loadCandles(); setInterval(loadCandles, 60000);
+
 /* ---------- المستويات المهمة ---------- */
 function keyLevels(l) {
   const D = A.D, L = [], add = (p, name, kind, g) => { if (p == null || isNaN(+p)) return; const e = L.find((x) => Math.abs(x.p - p) < 0.01); if (e) { if (!e.name.includes(name)) e.name += ' · ' + name; e.gs.push(g); } else L.push({p: +p, name, kind, gs: [g]}); };
@@ -58,6 +81,16 @@ function drawMap(l, lv) {   // سلّم: سعر البوت يسار · الست�
       MS.forEach((m, j) => { const v = r[up ? m.c : m.p] || 0, L = v / mx[j] * mL; if (!L) return; Lm = Math.max(Lm, L); if (!j) lab = v;
         o += j ? `<rect x="${ax + 1}" y="${yc - bh / 2}" width="${L}" height="${bh}" fill="none" stroke="${cl}" stroke-opacity=".8" stroke-dasharray="3 2"/>` : `<rect x="${ax + 1}" y="${yc - bh / 2}" width="${L}" height="${bh}" fill="${cl}" fill-opacity=".38"/><rect x="${ax + 1 + L - 3}" y="${yc - bh / 2}" width="3" height="${bh}" fill="${cl}"/>`; });
       if (lab && step >= 11 && !(Math.round(r.strike / 5) % kk)) o += `<text x="${ax + 1 + Lm - 6}" y="${yc + 4}" text-anchor="end" font-size="10" font-weight="700" fill="#e9eef5">${esc(K(lab))}</text>`;
+    });
+  }
+  const LB = LV && LV.basis != null ? LV.basis : null;
+  if ($('#dkShowCnd') && $('#dkShowCnd').checked && LB != null && CN.bars.length) {   // الشموع: كل شمعة قدام سعرها (SPX500 + الفرق = SPX)
+    const n = Math.max(48, CN.bars.length), cw = (Wc - ax - 10) / n, bw = Math.max(1.5, cw * 0.62), x0 = Wc - 6 - cw * CN.bars.length;
+    const cy = (v) => Math.max(2, Math.min(H - 2, y(v + LB)));
+    CN.bars.forEach((b, i) => {
+      if (b.h + LB < lo && b.l + LB < lo || b.l + LB > hi && b.h + LB > hi) return;
+      const cx = x0 + cw * (i + .5), cl = b.c >= b.o ? '#26e0a0' : '#ff4d6d', t1 = cy(Math.max(b.o, b.c)), t2 = cy(Math.min(b.o, b.c));
+      o += `<line x1="${cx}" x2="${cx}" y1="${cy(b.h)}" y2="${cy(b.l)}" stroke="${cl}" stroke-width="1.4"/><rect x="${cx - bw / 2}" y="${t1}" width="${bw}" height="${Math.max(1.5, t2 - t1)}" fill="${cl}" stroke="#05070b" stroke-width=".5"/>`;
     });
   }
   {   // المستويات: الجدران والجاما والمتوقع يسار، أعلى/أدنى اليوم وإغلاق أمس يمين
@@ -168,7 +201,7 @@ function render() {
   } else if (window.spaxHero) window.spaxHero();
   $('#dkExp').innerHTML = D.levels.map((r, i) => `<button type="button" data-i="${i}" aria-pressed="${i === St.i}">${esc(r.exp.slice(5).replace('-', '/'))}${i ? '' : ' · الأقرب'}</button>`).join('');
   $('#dkSig').innerHTML = b.why.map((w, i) => { const s = b.ws[i]; return `<div><em style="color:${s > 0 ? C.g : s < 0 ? C.r : C.m}">${s > 0 ? '▲' : s < 0 ? '▼' : '•'}</em><span><b>${esc(w)}</b><small>${s > 0 ? 'مع الصعود' : s < 0 ? 'مع الهبوط' : 'محايد'}</small></span></div>`; }).join('');
-  $('#dkMapSub').textContent = `لانتهاء ${l.exp} · الأعمدة: ${[St.vol && 'حجم اليوم', St.oi && 'الفائدة المفتوحة (الأفتح)'].filter(Boolean).join(' + ') || 'مخفية'} (يمين: سعر الكول · يسار: سعر البوت · الأشرطة: فوق السعر حجم الكول وتحت السعر حجم البوت)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
+  $('#dkMapSub').textContent = (CN.bars.length && window.SPAX_LIVE && window.SPAX_LIVE.basis != null && $('#dkShowCnd')?.checked ? `الشموع: 5د من السعر الحي SPX500 (TradingView) ليوم ${CN.day} + الفرق = SPX · ` : '') + `لانتهاء ${l.exp} · الأعمدة: ${[St.vol && 'حجم اليوم', St.oi && 'الفائدة المفتوحة (الأفتح)'].filter(Boolean).join(' + ') || 'مخفية'} (يمين: سعر الكول · يسار: سعر البوت · الأشرطة: فوق السعر حجم الكول وتحت السعر حجم البوت)` + (window.SPAX_LIVE ? (' · الخط السماوي = SPX التقديري = سعر SPX500 الحي + الفرق' + (window.SPAX_LIVE.basis != null ? ' (' + (window.SPAX_LIVE.basis >= 0 ? '+' : '') + window.SPAX_LIVE.basis.toFixed(1) + ')' : '') + '، لأن الجدران على SPX · الخط الباهت = سعر آخر لقطة') : '');
   drawMap(l0, lv);
   drawPicks(l0, l, b);
   $('#dkRng').textContent = l0.straddle ? num(l0.spot - l0.straddle, 1) + ' – ' + num(l0.spot + l0.straddle, 1) : '—';
@@ -206,7 +239,7 @@ $('#dkPickD').addEventListener('click', (e) => { const bt = e.target.closest('bu
 $('#dkRange').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.range = +bt.dataset.r; $('#dkRange').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
 $('#dkMode').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; const k = bt.dataset.m; St[k] = !St[k]; bt.setAttribute('aria-pressed', String(St[k])); render(); });
 $('#dkLvB').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; const k = bt.dataset.g; St.lv[k] = St.lv[k] ? 0 : 1; bt.setAttribute('aria-pressed', String(!!St.lv[k])); render(); });
-['#dkShowBars', '#dkShowEM'].forEach((id) => $(id).addEventListener('change', () => A && render()));
+['#dkShowCnd', '#dkShowBars', '#dkShowEM'].forEach((id) => $(id).addEventListener('change', () => A && render()));
 $('#dkBurger').addEventListener('click', () => $('#dkSide').classList.toggle('open'));
 $('#dkSide').addEventListener('click', (e) => { if (e.target.closest('a')) $('#dkSide').classList.remove('open'); });
 const cp = (btn, key) => $(btn).addEventListener('click', async () => { const t = A?.tv?.[key]; try { if (!t) throw 0; await navigator.clipboard.writeText(t); $('#dkCpMsg').textContent = 'تم النسخ ✓'; } catch (e) { $('#dkCpMsg').textContent = 'النسخ ما اشتغل: افتح قسم المؤشر وانسخ من هناك.'; } });
