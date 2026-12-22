@@ -80,6 +80,16 @@ def main():
             except Exception as e:
                 print("❌ فشلت الدورة:", e)
         else:
+            m = t.hour * 60 + t.minute
+            if t.weekday() < 5 and m < 9 * 60 + 25:
+                # بدري قبل الافتتاح: ننتظر بدل ما نطلع، عشان تشغيلة وحدة تكفي اليوم
+                wait = (9 * 60 + 25 - m) * 60
+                if time.time() - start + wait > MAX_RUN:
+                    print("بدري مرة، التشغيلة الجاية تكمل")
+                    return
+                print("قبل الافتتاح، أنتظر", wait // 60, "دقيقة")
+                time.sleep(wait)
+                continue
             print("السوق مسكّر", t.strftime("%a %H:%M"))
             return
         if once:
