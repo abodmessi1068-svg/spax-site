@@ -730,7 +730,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
   function toRows(vals) {
     if (!Array.isArray(vals) || vals.length < 2) return [];
     const h = vals[0].map(String);
-    return vals.slice(1).filter(r => r && r.length).map(r => { const o = {}; h.forEach((k, i) => { o[k] = r[i] == null ? '' : r[i]; }); return o; });
+    return vals.slice(1).filter(r => r && r.length).map(r => { const o = {}; h.forEach((k, i) => { o[k] = r[i] == null ? '' : r[i]; }); return o; }).filter(o => o.sym !== 'SR');
   }
   function ago(iso) { const t = Date.parse(iso); return isFinite(t) ? Math.round((Date.now() - t) / 60000) : null; }
   function render() {
@@ -1283,7 +1283,7 @@ $('#poForm').addEventListener('submit', async (e) => {
   };
   const tick = async () => {
     try {
-      const c = (await rowsOf('select A,B,C,E,F,G,H,K,L,M,N,O,P where A is not null order by A desc limit 1'))[0];
+      const c = (await rowsOf('select A,B,C,E,F,G,H,K,L,M,N,O,P where A is not null and C != 'SR' order by A desc limit 1'))[0];
       last = {recv: Date.parse(V(c[0])), t: T(c[1]), sym: V(c[2]), px: N(c[3]), chg: N(c[4]), dec: V(c[5]), sc: N(c[6]), vwap: N(c[7]), rsi: N(c[8]), adx: N(c[9]), tfUp: N(c[10]), tfDn: N(c[11]), wd: N(c[12])};
       $('pxV').textContent = f(last.px);
       $('pxC').textContent = last.chg == null ? '' : (last.chg >= 0 ? '+' : '') + f(last.chg, 2) + '%';
