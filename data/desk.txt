@@ -7,7 +7,7 @@
 //  ▸ سهم على الشارت لما يتفعّل سيناريو صعود أو هبوط (إغلاق M5)
 //  ⚠️ قراءة فنية للتعلّم · مو توصية
 // ═══════════════════════════════════════════════════════════════
-indicator("SPX Desk", overlay = true, max_boxes_count = 200, max_labels_count = 200, max_lines_count = 120)
+indicator("SPX Desk Abdullah v2.7", shorttitle = "Desk Abdullah", overlay = true, max_boxes_count = 200, max_labels_count = 200, max_lines_count = 120)
 
 NY = "America/New_York"
 
