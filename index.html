@@ -107,6 +107,10 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
 .ai-f{display:flex;gap:6px}.ai-f input{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--dl);background:#0a0e16;color:var(--dt);padding:0 12px;font:inherit;font-size:16px}
 .ai-f button{min-height:44px;border-radius:10px;border:0;background:#3d8bff;color:#fff;padding:0 16px;font-family:inherit;font-weight:600;cursor:pointer}.ai-f button:disabled{opacity:.5}
 .dk-foot{max-width:1600px;margin:0 auto;padding:0 14px 20px;font-size:12px;color:var(--dm)}
+.dk-calc{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dk-calc label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--dm)}.dk-calc select,.dk-calc input{background:#0a0e16;border:1px solid var(--dl);color:var(--dt);border-radius:10px;padding:9px 12px;font:inherit;font-size:15px;font-weight:700;min-height:42px;direction:ltr;text-align:left;width:100%;box-sizing:border-box}.dk-calc small{color:#f5c542;font-size:11px}
+.dk-calc-r{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.dk-calc-r div{background:#0a0e16;border:1px solid var(--dl);border-radius:10px;padding:10px 12px}.dk-calc-r span{display:block;font-size:12px;color:var(--dm)}.dk-calc-r b{display:block;font-size:19px;margin-top:4px;direction:ltr;text-align:right}
+.dk-calc-w{margin-top:10px;background:#3a1520;border:1px solid #6b2232;color:#ffb3bf;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600}
+.dk-calc-t{width:100%;border-collapse:collapse;background:#0a0e16;border:1px solid var(--dl);border-radius:10px;overflow:hidden;font-size:14px}.dk-calc-t th{color:var(--dm);font-weight:400;font-size:12px;text-align:right;padding:8px 12px}.dk-calc-t td{padding:8px 12px;border-top:1px solid var(--dl);font-weight:700;direction:ltr}.dk-calc-t td:first-child{text-align:right}.dk-calc-t td:last-child{text-align:left}
 .dk-tape{border-bottom:1px solid var(--dl);background:#0b1020;min-height:46px}
 .dk-mini{background:#0a0e16;border:1px solid var(--dl);border-radius:12px;padding:8px;margin-bottom:10px;overflow:hidden}
 .dk-mini-t{font-size:13px;font-weight:600;margin:0 4px 4px}.dk-live{color:#ff8a9c;font-size:11px;font-weight:600}
@@ -198,6 +202,24 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 10px;
             <div class="dk-pick" id="dkPick"></div>
             <details class="dk-note" style="margin-top:8px"><summary style="cursor:pointer">وش يعني الدلتا؟</summary><p style="margin:6px 0">الدلتا = كم يتغير سعر العقد لو SPX تحرك نقطة وحدة. دلتا 0.20 يعني لو SPX تحرك 10 نقاط لصالحك، العقد يزيد تقريباً 2 دولار (200$ للعقد لأن العقد ×100). لو تحرك ضدك ينقص بنفس الشكل.</p><p style="margin:6px 0">كل ما قرب السعر من السترايك تكبر الدلتا ويصير العقد أسرع، وكل ما بعد تصغر. الدلتا الصغيرة (0.05 – 0.10) عقد رخيص بس يحتاج حركة كبيرة. الدلتا الأكبر عقد أغلى بس يتحرك أسرع مع السعر.</p><p style="margin:6px 0">ويوم الانتهاء الوقت (ثيتا) ياكل العقود الرخيصة بسرعة، فلو السعر ما تحرك يقل سعرها حتى لو الاتجاه صح.</p></details>
             <p class="dk-note" id="dkPickNote"></p>
+          </section>
+
+          <section class="dk-card" id="dkCalcCard">
+            <h3><span>🧮 حاسبة العقود</span><span class="dk-mut" style="font-size:12px" id="dkCalcSub">الأرقام من آخر لقطة · متأخرة ~15 دقيقة · تقدر تعدّلها</span></h3>
+            <div class="dk-calc">
+              <label>النوع<select id="ccType"><option value="Call">كول ▲</option><option value="Put">بوت ▼</option></select></label>
+              <label>الانتهاء<select id="ccExp"></select></label>
+              <label>السترايك<select id="ccK"></select></label>
+              <label>سعر العقد<input id="ccPx" type="number" inputmode="decimal" step="0.05" min="0.05"><small id="ccPxH">متأخر ~15د · عدّله لسعر دراية</small></label>
+              <label>عدد العقود<input id="ccQ" type="number" inputmode="numeric" step="1" min="1" max="100" value="1"></label>
+              <label>حسابك $<input id="ccAc" type="number" inputmode="numeric" step="100" min="0" value="10000"></label>
+            </div>
+            <p class="dk-note" id="ccSpot"></p>
+            <div class="dk-calc-r" id="ccRes"></div>
+            <div class="dk-calc-w" id="ccWarn" hidden></div>
+            <h4 style="margin:12px 0 6px;font-size:14px">الربح/الخسارة وقت الانتهاء لو SPX وصل:</h4>
+            <table class="dk-calc-t"><thead><tr><th>SPX عند</th><th>النتيجة</th></tr></thead><tbody id="ccTab"></tbody></table>
+            <p class="dk-note">الحساب وقت الانتهاء بس، وقبله السعر يتأثر بالوقت والتقلب. تأكد من السعر عند وسيطك. للتعلّم، مو توصية.</p>
           </section>
 
           <section class="dk-stats">
@@ -1248,7 +1270,7 @@ $('#poForm').addEventListener('submit', async (e) => {
 }
 </script>
 <script src="analysis.js?v=1797683032"></script>
-<script src="desk.js?v=1797683032"></script>
+<script src="desk.js?v=1798855346"></script>
 </body>
 </html>
 

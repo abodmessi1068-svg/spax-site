@@ -231,8 +231,55 @@ function render() {
   const above = lv.filter((x) => x.p > l.spot && x.kind !== 'day').sort((a, c) => a.p - c.p), below = lv.filter((x) => x.p < l.spot && x.kind !== 'day').sort((a, c) => c.p - a.p);
   const sc = (cls, title, trg, tg, cond) => `<div class="dk-box ${cls}"><span class="${cls === 'g' ? 'dk-g' : 'dk-r'}">${title}</span><b>${trg ? esc(num(trg.p, trg.p % 1 ? 1 : 0)) : '—'}</b><small class="dk-mut">${trg ? esc(cond + ' ' + trg.name) : 'ما فيه مستوى'}</small><div class="t">${tg.map((x) => `<span>${esc(num(x.p, x.p % 1 ? 1 : 0))}</span>`).join('')}</div><small class="dk-mut">${tg.length ? 'الأهداف' : ''}</small></div>`;
   $('#dkScen').innerHTML = sc('g', 'سيناريو الصعود', above[0], above.slice(1, 3), 'ثبات فوق') + sc('r', 'سيناريو الهبوط', below[0], below.slice(1, 3), 'كسر تحت');
+  calcFill();
 }
 
+
+/* ---------- حاسبة العقود (من أرقام يكتبها المستخدم + آخر لقطة) ---------- */
+const CS = {type: 'Call', exp: null, k: null, edited: false, stamp: null};
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+(() => { const q = ls('spx_cc_q'), a = ls('spx_cc_ac'); if (q) $('#ccQ').value = q; if (a != null && a !== '') $('#ccAc').value = a; })();
+const ccRows = () => A.D.contracts.filter((r) => r.exp === CS.exp && r.type === CS.type && r.mid > 0);
+const ccLv = () => A.D.levels.find((r) => r.exp === CS.exp) || A.D.levels[0];
+function calcFill() {
+  const D = A.D; if (!D || !D.levels || !D.levels.length) return;
+  const fresh = CS.stamp !== D.stamp; CS.stamp = D.stamp;
+  if (!CS.exp || !D.levels.some((r) => r.exp === CS.exp)) CS.exp = D.levels[0].exp;
+  $('#ccExp').innerHTML = D.levels.map((r) => `<option value="${esc(r.exp)}"${r.exp === CS.exp ? ' selected' : ''}>${esc(r.exp.slice(5).replace('-', '/'))}</option>`).join('');
+  ccStrikes(); if (fresh && !CS.edited) ccPrice(); calc();
+}
+function ccStrikes() {
+  const l = ccLv(), call = CS.type === 'Call', rows = ccRows().filter((r) => Math.abs(r.strike - l.spot) <= l.spot * 0.04).sort((a, b) => a.strike - b.strike);
+  if (!rows.length) { $('#ccK').innerHTML = ''; CS.k = null; return; }
+  if (CS.k == null || !rows.some((r) => r.strike === CS.k)) {   // أول عقد خارج السعر بسعر $5 وتحت
+    const otm = rows.filter((r) => (call ? r.strike >= l.spot : r.strike <= l.spot) && r.mid <= 5).sort((a, b) => Math.abs(a.strike - l.spot) - Math.abs(b.strike - l.spot));
+    CS.k = (otm[0] || rows.reduce((a, r) => Math.abs(r.strike - l.spot) < Math.abs(a.strike - l.spot) ? r : a)).strike; CS.edited = false;
+  }
+  $('#ccK').innerHTML = rows.map((r) => `<option value="${r.strike}"${r.strike === CS.k ? ' selected' : ''}>${esc(num(r.strike))}</option>`).join('');
+}
+function ccPrice() { const r = ccRows().find((q) => q.strike === CS.k); $('#ccPx').value = r ? (+r.mid).toFixed(2) : ''; CS.edited = false; $('#ccPxH').textContent = 'متأخر ~15د · عدّله لسعر دراية'; }
+function calc() {
+  const l = ccLv(), call = CS.type === 'Call', K0 = CS.k, px = +$('#ccPx').value, q = Math.max(1, Math.round(+$('#ccQ').value || 1)), ac = +$('#ccAc').value;
+  $('#ccSpot').textContent = `سعر SPX وقت اللقطة ${num(l.spot, 2)} · لقطة ${A.D.stamp} نيويورك`;
+  if (K0 == null || !(px > 0)) { $('#ccRes').innerHTML = '<div style="grid-column:1/-1"><span>اكتب سعر العقد عشان تطلع النتيجة.</span></div>'; $('#ccTab').innerHTML = ''; $('#ccWarn').hidden = true; return; }
+  const cost = px * 100 * q, be = call ? K0 + px : K0 - px, need = be - l.spot, risk = ac > 0 ? cost / ac * 100 : null;
+  const box = (t, v, c) => `<div><span>${t}</span><b style="color:${c}">${v}</b></div>`;
+  $('#ccRes').innerHTML = box('التكلفة = أقصى خسارة', '$' + esc(num(cost)), C.r) + box('نقطة التعادل', esc(num(be, 2)), C.w) +
+    box(call ? 'يحتاج SPX يطلع' : 'يحتاج SPX ينزل', `${need > 0 ? '+' : need < 0 ? '−' : ''}${esc(num(Math.abs(need), 1))} نقطة`, C.y) + box('المخاطرة من حسابك', risk == null ? '—' : esc(num(risk, 1)) + '%', risk != null && risk > 2 ? C.r : C.g);
+  $('#ccWarn').hidden = !(risk > 2); $('#ccWarn').textContent = '⚠ المخاطرة فوق 2% من حسابك';
+  const r25 = (v, up) => up ? Math.ceil(v / 25) * 25 : Math.floor(v / 25) * 25;
+  const e1 = call ? r25(be + 1, true) : r25(be - 1, false), pts = call ? [K0 - 30, K0, be, e1, e1 + 25] : [K0 + 30, K0, be, e1, e1 - 25];
+  $('#ccTab').innerHTML = [...new Set(pts.map((v) => +v.toFixed(2)))].map((S) => {
+    const pl = Math.round(((call ? Math.max(S - K0, 0) : Math.max(K0 - S, 0)) - px) * 100 * q * 100) / 100;
+    const c = pl > 0 ? C.g : pl < 0 ? C.r : C.m, tag = Math.abs(S - be) < 1e-9 ? ' <span style="font-weight:400;color:#8f9bb0;font-size:11px">(التعادل)</span>' : '';
+    return `<tr><td>${esc(num(S, S % 1 ? 2 : 0))}${tag}</td><td style="color:${c}">${pl > 0 ? '+' : pl < 0 ? '−' : ''}$${esc(num(Math.abs(pl)))}</td></tr>`;
+  }).join('');
+}
+$('#ccType').addEventListener('change', (e) => { if (!A) return; CS.type = e.target.value; CS.k = null; ccStrikes(); ccPrice(); calc(); });
+$('#ccExp').addEventListener('change', (e) => { if (!A) return; CS.exp = e.target.value; CS.k = null; ccStrikes(); ccPrice(); calc(); });
+$('#ccK').addEventListener('change', (e) => { if (!A) return; CS.k = +e.target.value; ccPrice(); calc(); });
+$('#ccPx').addEventListener('input', () => { if (!A) return; CS.edited = true; $('#ccPxH').textContent = 'سعرك أنت (مو من اللقطة)'; calc(); });
+['#ccQ', '#ccAc'].forEach((id) => $(id).addEventListener('input', () => { if (!A) return; ls(id === '#ccQ' ? 'spx_cc_q' : 'spx_cc_ac', $(id).value); calc(); }));
 /* ---------- الأحداث ---------- */
 $('#dkExp').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.i = +bt.dataset.i; render(); });
 $('#dkPickD').addEventListener('click', (e) => { const bt = e.target.closest('button'); if (!bt || !A) return; St.pd = +bt.dataset.d; $('#dkPickD').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === bt))); render(); });
